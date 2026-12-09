@@ -16,7 +16,8 @@
 ```
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-3776AB?logo=python&logoColor=white)](https://python.org)
-[![Tests](https://img.shields.io/badge/Tests-154%20Passing-brightgreen)](tests/)
+[![Tests](https://github.com/Aadrit555/tune-em/actions/workflows/test.yml/badge.svg)](https://github.com/Aadrit555/tune-em/actions/workflows/test.yml)
+[![Lint](https://github.com/Aadrit555/tune-em/actions/workflows/lint.yml/badge.svg)](https://github.com/Aadrit555/tune-em/actions/workflows/lint.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Architecture](https://img.shields.io/badge/Architecture-Typed%20Probabilistic%20Runtime-blueviolet)](#architecture)
 [![Coverage](https://img.shields.io/badge/Guarantees-Split--Conformal%20Risk%20Control-success)](#selective-conformal-risk-control)
@@ -30,7 +31,7 @@
 
 # From logits → probabilities → decisions.
 
-> **Live Dashboard:** [tune.aadrit.space](https://tune.aadrit.space) — Interactive decision console, demo clip, and one-click local PC model runner (`Qwen2.5-0.5B-Instruct`, `sshleifer/tiny-gpt2`, or any Hugging Face model).
+> **Live Dashboard:** [tune.aadrit.space](https://tune.aadrit.space) — Static frontend shell (Cloudflare Workers via `wrangler.jsonc`); connect a separately deployed FastAPI inference service via `VITE_API_BASE_URL`, or download the local runner for `Qwen/Qwen2.5-0.5B-Instruct`, `sshleifer/tiny-gpt2`, or any Hugging Face model.
 
 **Tune-EM** (`anydecision`) is a typed probabilistic decision runtime for open-weight causal language models. Instead of treating language models as open-ended text generators whose outputs must be scraped with regex or fragile JSON parsers, Tune-EM evaluates discrete candidate choices directly in the model's vocabulary and sequence log-probability space. The runtime isolates prompt context, mitigates prompt-format and label-order bias, applies post-hoc statistical calibration, quantifies uncertainty, optimizes operational actions under explicit loss matrices, and certifies selective predictions using split-conformal risk control.
 

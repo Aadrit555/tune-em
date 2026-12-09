@@ -20,7 +20,7 @@ Open `http://localhost:5173`. The dev server auto-starts `python -m anydecision 
 - **Console**: Live `L0` / `L1` / `L2` `POST /decide` execution with probability distribution bars, choice margin, and predictive entropy.
 - **Pipeline**: Visual walkthrough of `prompt -> logits -> softmax -> L1 -> L2 -> abstain`.
 
-## Launcher Security
+## Architecture & Deployment
 
-- Dev-only `/launcher/*` middleware binds to `localhost`/`127.0.0.1`, validates model IDs (`^(mock|[\w.-]+/[\w.-]+)$`), and requires `x-tune-em: 1` on all requests.
-- Model downloads set `HF_HUB_DISABLE_XET=1` for reliable HTTPS downloads.
+- **Static frontend (`wrangler.jsonc`)**: Deployed to `https://tune.aadrit.space` as static assets (`dist/`). Static hosting does not run Python inference; set `VITE_API_BASE_URL` at build time to point the Console at a separately deployed FastAPI `anydecision` service, or use the downloaded local runner script (`run-tune-em.bat` / `run-tune-em.sh`) on your PC.
+- **Dev-only launcher (`vite.config.js`)**: Binds strictly to `127.0.0.1`, verifies loopback socket peer address (`127.0.0.1` / `::1`), checks same-origin headers, requires `x-tune-em: 1`, and is excluded from production builds (`npm run build`).
