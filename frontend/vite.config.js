@@ -78,8 +78,16 @@ function launcher() {
         }
       })
       server.middlewares.use('/launcher', (req, res) => {
-        const host = (req.headers.host || '').split(':')[0]
-        if (!['localhost', '127.0.0.1'].includes(host)) { res.statusCode = 403; return res.end() }
+        const peer = req.socket?.remoteAddress || ''
+        if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer)) {
+          res.statusCode = 403
+          return res.end('{}')
+        }
+        const origin = req.headers.origin
+        if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+          res.statusCode = 403
+          return res.end('{}')
+        }
         if (req.headers['x-tune-em'] !== '1') { res.statusCode = 403; return res.end('{}') }
         const url = new URL(req.url, 'http://local')
         res.setHeader('content-type', 'application/json')
@@ -110,6 +118,7 @@ function launcher() {
 export default defineConfig({
   plugins: [react(), launcher()],
   server: {
-    proxy: { '/api': { target: `http://localhost:${cfg.port}`, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') } },
+    host: '127.0.0.1',
+    proxy: { '/api': { target: `http://127.0.0.1:${cfg.port}`, changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, '') } },
   },
 })
