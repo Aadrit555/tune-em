@@ -7,6 +7,11 @@ import { getModel } from './api.js'
 
 const TABS = ['dashboard', 'console', 'pipeline']
 
+function backendSig(m) {
+  if (!m) return String(m)
+  return `${m.model_name}|${m.backend}|${!!m.is_mock}`
+}
+
 export default function App() {
   const [tab, setTab] = useState('dashboard')
   const [backend, setBackend] = useState(null) // null checking, false down, object up
@@ -16,9 +21,13 @@ export default function App() {
     const poll = async () => {
       try {
         const m = await getModel()
-        if (alive) setBackend(m)
+        if (alive) {
+          setBackend((prev) => (backendSig(prev) === backendSig(m) ? prev : m))
+        }
       } catch {
-        if (alive) setBackend(false)
+        if (alive) {
+          setBackend((prev) => (prev === false ? prev : false))
+        }
       }
     }
     void poll()
@@ -58,7 +67,7 @@ export default function App() {
             <span className="pill tag m" title="Result of GET /model">
               {backend
                 ? backend.is_mock
-                  ? 'mock'
+                  ? 'mock backend'
                   : backend.model_name || 'model live'
                 : backend === false
                   ? 'offline'
