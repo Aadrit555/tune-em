@@ -225,22 +225,64 @@ def test_estimate_label_savings_requires_curve_evidence():
 
 
 def test_engine_selective_conformal_risk_control():
-    """Test engine.decide with risk_limit and coverage_target returns certified guarantees."""
+    """Unfitted engine must return unavailable guarantee (no fabricated bound); fitted returns certificate."""
     engine = DecisionEngine(model="mock")
     q = Question.binary("Is cloud cluster unhealthy?")
 
-    decision = engine.decide(q, risk_limit=0.05, coverage_target=0.75)
+    unfitted_decision = engine.decide(q, risk_limit=0.05, coverage_target=0.75)
+    assert unfitted_decision.guarantee_type == "unavailable"
+    assert unfitted_decision.risk_guarantee is None
+    assert unfitted_decision.selected is None
+    assert unfitted_decision.prediction_set is None
 
-    assert decision.risk_guarantee is not None
-    assert decision.guarantee_type in [
+    rng = np.random.RandomState(42)
+    n = 60
+    y = rng.choice([0, 1], size=n)
+    p1 = np.where(y == 1, rng.uniform(0.75, 0.98, size=n), rng.uniform(0.02, 0.25, size=n))
+    probs = np.stack([1.0 - p1, p1], axis=1)
+    scp = SelectiveConformalPredictor(risk_limit=0.05, min_coverage=0.70).fit(
+        probs, y, ["no", "yes"]
+    )
+
+    fitted_decision = engine.decide(
+        q, risk_limit=0.05, coverage_target=0.75, selective_conformal=scp
+    )
+    assert fitted_decision.guarantee_type in (
         "formal_conformal",
         "high_confidence_empirical",
         "heuristic",
-        "unavailable",
-    ]
-    assert decision.selected in [True, False]
-    assert decision.prediction_set is not None
-    assert len(decision.prediction_set) >= 1
+    )
+    assert fitted_decision.risk_guarantee is not None
+    assert fitted_decision.selected in (True, False)
+    assert fitted_decision.prediction_set is not None
+
+
+def test_selective_conformal_order_statistic_and_strict_validation():
+    """Verify exact finite-sample order statistic k=ceil((n+1)*(1-alpha)) and strict validation."""
+    from anydecision.calibration.selective_conformal import _conformal_order_statistic
+
+    scores = np.array([0.05 * i for i in range(1, 21)])  # 20 scores: 0.05..1.00
+    # n=20, alpha=0.05 -> ceil(21 * 0.95) = ceil(19.95) = 20 -> max score 1.00 (not clipped to 0.99)
+    assert _conformal_order_statistic(scores, 0.05) == pytest.approx(1.00)
+    # n=19, alpha=0.05 -> ceil(20 * 0.95) = 19 -> max score
+    assert _conformal_order_statistic(scores[:19], 0.05) == pytest.approx(0.95)
+    # n=19, alpha=0.01 -> ceil(20 * 0.99) = 20 > 19 -> +inf
+    assert np.isinf(_conformal_order_statistic(scores[:19], 0.01))
+
+    with pytest.raises(ValueError, match="risk_limit"):
+        SelectiveConformalPredictor(risk_limit=1.2)
+    with pytest.raises(ValueError, match="delta"):
+        SelectiveConformalPredictor(delta=0.0)
+    with pytest.raises(ValueError, match="min_coverage"):
+        SelectiveConformalPredictor(min_coverage=1.5)
+
+    scp = SelectiveConformalPredictor()
+    with pytest.raises(ValueError, match="before calling predict"):
+        scp.predict({"a": 0.5, "b": 0.5})
+    with pytest.raises(ValueError, match="integral"):
+        scp.fit(np.array([[0.8, 0.2]]), np.array([1.7]))
+    with pytest.raises(ValueError, match="sum to 1.0"):
+        scp.fit(np.array([[0.8, 0.8]]), np.array([0]))
 
 
 def test_hierarchical_calibrator_empirical_bayes_shrinkage():

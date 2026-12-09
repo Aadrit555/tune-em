@@ -17,6 +17,7 @@ Distinguishes formal certified guarantees from heuristic empirical estimates usi
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from enum import Enum
 
@@ -36,14 +37,17 @@ class GuaranteeType(str, Enum):
 class SelectiveConformalResult(BaseModel):
     """Output bundle for a selective conformal prediction evaluation."""
 
-    selected: bool = Field(
-        description="True if the sample passes the certified threshold and is safe to execute."
+    selected: bool | None = Field(
+        default=None,
+        description="True if the sample passes the certified threshold and is safe to execute; None if unavailable.",
     )
-    prediction_set: list[str] = Field(
-        description="Certified candidate prediction set covering the ground truth."
+    prediction_set: list[str] | None = Field(
+        default=None,
+        description="Certified candidate prediction set covering the ground truth.",
     )
-    risk_guarantee: float = Field(
-        description="Formal certified finite-sample upper bound on expected risk under selection."
+    risk_guarantee: float | None = Field(
+        default=None,
+        description="Formal certified finite-sample upper bound on expected risk under selection; None if unavailable.",
     )
     guarantee_type: str = Field(
         default=GuaranteeType.UNAVAILABLE.value,
@@ -58,6 +62,23 @@ class SelectiveConformalResult(BaseModel):
     )
 
 
+def _conformal_order_statistic(scores: np.ndarray, alpha: float) -> float:
+    """Compute the exact finite-sample split-conformal quantile: k = ceil((n + 1) * (1 - alpha)).
+
+    Returns +inf when k > n, otherwise the k-th smallest score (1-indexed).
+    """
+    n = len(scores)
+    if n == 0:
+        raise ValueError("Cannot compute conformal quantile on empty scores.")
+    k = math.ceil((n + 1) * (1.0 - alpha))
+    if k > n:
+        return float("inf")
+    if k <= 1:
+        return float(np.min(scores))
+    sorted_scores = np.sort(scores)
+    return float(sorted_scores[k - 1])
+
+
 class SelectiveConformalPredictor:
     """Computes distribution-free conformal risk control thresholds with selective abstention."""
 
@@ -68,15 +89,21 @@ class SelectiveConformalPredictor:
         delta: float = 0.05,
         random_seed: int = 42,
     ) -> None:
-        self.risk_limit = risk_limit
-        self.min_coverage = min_coverage
-        self.delta = delta
+        if not (0.0 < risk_limit < 1.0):
+            raise ValueError(f"risk_limit must be in (0, 1), got {risk_limit}.")
+        if not (0.0 <= min_coverage <= 1.0):
+            raise ValueError(f"min_coverage must be in [0, 1], got {min_coverage}.")
+        if not (0.0 < delta < 1.0):
+            raise ValueError(f"delta must be in (0, 1), got {delta}.")
+        self.risk_limit = float(risk_limit)
+        self.min_coverage = float(min_coverage)
+        self.delta = float(delta)
         self.random_seed = random_seed
         self.fitted = False
-        self.selection_threshold = 0.80
-        self.conformal_lambda = 0.15
-        self.certified_risk_bound = risk_limit
-        self.calibrated_coverage = min_coverage
+        self.selection_threshold: float = 0.80
+        self.conformal_lambda: float = float("inf")
+        self.certified_risk_bound: float | None = None
+        self.calibrated_coverage: float | None = None
         self.guarantee_status: GuaranteeType = GuaranteeType.UNAVAILABLE
         self.sample_size: int = 0
 
@@ -93,9 +120,13 @@ class SelectiveConformalPredictor:
         Fails loudly on invalid, NaN, empty, or misaligned inputs.
         """
         if risk_limit is not None:
-            self.risk_limit = risk_limit
+            if not (0.0 < risk_limit < 1.0):
+                raise ValueError(f"risk_limit must be in (0, 1), got {risk_limit}.")
+            self.risk_limit = float(risk_limit)
         if min_coverage is not None:
-            self.min_coverage = min_coverage
+            if not (0.0 <= min_coverage <= 1.0):
+                raise ValueError(f"min_coverage must be in [0, 1], got {min_coverage}.")
+            self.min_coverage = float(min_coverage)
 
         if probabilities is None:
             raise ValueError("Calibration probabilities cannot be None.")
@@ -103,14 +134,18 @@ class SelectiveConformalPredictor:
             raise ValueError("Calibration labels cannot be None.")
 
         probs = np.asarray(probabilities, dtype=np.float64)
-        lbls = np.asarray(labels, dtype=np.int64)
+        raw_lbls = np.asarray(labels)
 
         if probs.size == 0 or len(probs) == 0:
             raise ValueError("Calibration probabilities dataset cannot be empty.")
-        if lbls.size == 0 or len(lbls) == 0:
+        if raw_lbls.size == 0 or len(raw_lbls) == 0:
             raise ValueError("Calibration labels dataset cannot be empty.")
-        if len(probs) != len(lbls):
-            raise ValueError(f"Length mismatch: {len(probs)} probabilities vs {len(lbls)} labels.")
+        if raw_lbls.ndim != 1:
+            raise ValueError(f"Calibration labels must be 1D, got shape {raw_lbls.shape}.")
+        if len(probs) != len(raw_lbls):
+            raise ValueError(
+                f"Length mismatch: {len(probs)} probabilities vs {len(raw_lbls)} labels."
+            )
 
         if np.isnan(probs).any() or np.isinf(probs).any():
             raise ValueError("Calibration probabilities contain NaN or Inf values.")
@@ -120,6 +155,22 @@ class SelectiveConformalPredictor:
             raise ValueError(
                 f"Calibration probabilities must have at least 2 classes, got shape {probs.shape}."
             )
+
+        if np.any(probs < 0.0) or np.any(probs > 1.0):
+            raise ValueError("Calibration probabilities must be within [0, 1].")
+        row_sums = np.sum(probs, axis=1)
+        if not np.allclose(row_sums, 1.0, atol=1e-4):
+            raise ValueError("Each row of calibration probabilities must sum to 1.0 within 1e-4.")
+
+        if np.issubdtype(raw_lbls.dtype, np.floating):
+            if np.isnan(raw_lbls).any() or np.isinf(raw_lbls).any():
+                raise ValueError("Calibration labels contain NaN or Inf values.")
+            if not np.all(np.equal(np.mod(raw_lbls, 1), 0)):
+                raise ValueError("Calibration labels must be integral class indices, got floats.")
+        elif not np.issubdtype(raw_lbls.dtype, np.integer):
+            raise ValueError(f"Calibration labels must be integers, got dtype {raw_lbls.dtype}.")
+
+        lbls = raw_lbls.astype(np.int64)
 
         if any(int(lbl) < 0 or int(lbl) >= num_classes for lbl in lbls):
             invalid_indices = [int(lbl) for lbl in lbls if int(lbl) < 0 or int(lbl) >= num_classes]
@@ -210,12 +261,10 @@ class SelectiveConformalPredictor:
             self.calibrated_coverage = cov_cert
             self.guarantee_status = status
 
-            # Conformal prediction set threshold on D_cert
+            # Conformal prediction set threshold on D_cert using exact order statistic
             true_probs_cert = probs_cert[np.arange(len(lbls_cert)), lbls_cert]
             non_conformity = 1.0 - true_probs_cert
-            n_c = len(lbls_cert)
-            q_level = min(0.99, (np.ceil((n_c + 1) * (1.0 - self.risk_limit)) / n_c))
-            self.conformal_lambda = float(np.quantile(non_conformity, q_level))
+            self.conformal_lambda = _conformal_order_statistic(non_conformity, self.risk_limit)
 
         else:
             # 20 <= n < 40: Bonferroni-corrected union bound over candidate thresholds
@@ -262,8 +311,7 @@ class SelectiveConformalPredictor:
 
             true_probs = probs[np.arange(n), lbls]
             non_conformity = 1.0 - true_probs
-            q_level = min(0.99, (np.ceil((n + 1) * (1.0 - self.risk_limit)) / n))
-            self.conformal_lambda = float(np.quantile(non_conformity, q_level))
+            self.conformal_lambda = _conformal_order_statistic(non_conformity, self.risk_limit)
 
         self.fitted = True
         return self
@@ -274,31 +322,39 @@ class SelectiveConformalPredictor:
         risk_limit: float | None = None,
     ) -> SelectiveConformalResult:
         """Evaluate selective prediction and form certified prediction set."""
+        if not self.fitted:
+            raise ValueError("SelectiveConformalPredictor must be fitted before calling predict().")
+        if not probabilities:
+            raise ValueError("probabilities dictionary cannot be empty.")
         keys = list(probabilities.keys())
         p_vals = np.array([probabilities[k] for k in keys], dtype=np.float64)
-        top_conf = float(np.max(p_vals))
+        if np.isnan(p_vals).any() or np.isinf(p_vals).any():
+            raise ValueError("probabilities contain NaN or Inf values.")
+        if np.any(p_vals < 0.0) or np.any(p_vals > 1.0):
+            raise ValueError("probabilities must be within [0, 1].")
+        if not np.isclose(float(np.sum(p_vals)), 1.0, atol=1e-4):
+            raise ValueError("probabilities must sum to 1.0 within 1e-4.")
 
+        top_conf = float(np.max(p_vals))
         eff_tau = self.selection_threshold
         selected = top_conf >= eff_tau
 
         # Build prediction set: include options where (1 - P(y)) <= lambda
-        pred_set = []
-        for k, p in probabilities.items():
-            if (1.0 - p) <= self.conformal_lambda or p >= (1.0 - self.conformal_lambda):
-                pred_set.append(k)
+        if math.isinf(self.conformal_lambda):
+            pred_set = list(keys)
+        else:
+            pred_set = [k for k, p in probabilities.items() if (1.0 - p) <= self.conformal_lambda]
 
         # Ensure prediction set is non-empty
         if not pred_set:
             best_k = max(probabilities.items(), key=lambda x: x[1])[0]
             pred_set.append(best_k)
 
-        guar_type = self.guarantee_status.value if self.fitted else GuaranteeType.UNAVAILABLE.value
-
         return SelectiveConformalResult(
             selected=selected,
             prediction_set=pred_set,
             risk_guarantee=self.certified_risk_bound,
-            guarantee_type=guar_type,
+            guarantee_type=self.guarantee_status.value,
             selection_threshold=eff_tau,
             empirical_coverage=self.calibrated_coverage,
         )

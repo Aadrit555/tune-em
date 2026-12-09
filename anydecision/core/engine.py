@@ -99,6 +99,7 @@ class DecisionEngine:
         coverage_target: float | None = None,
         group_id: str | None = None,
         context: Any | None = None,
+        selective_conformal: Any | None = None,
     ) -> Decision:
         """Execute a typed decision for a given question.
 
@@ -393,22 +394,23 @@ class DecisionEngine:
         is_selected_val: bool | None = None
 
         if risk_limit is not None or coverage_target is not None:
-            from anydecision.calibration.selective_conformal import SelectiveConformalPredictor
+            crc = selective_conformal or getattr(self, "selective_conformal", None)
+            if crc is not None and getattr(crc, "fitted", False):
+                crc_res = crc.predict(effective_probs, risk_limit=risk_limit)
+                prediction_set = crc_res.prediction_set
+                risk_guarantee_val = crc_res.risk_guarantee
+                guarantee_type_val = crc_res.guarantee_type
+                is_selected_val = crc_res.selected
 
-            crc = SelectiveConformalPredictor(
-                risk_limit=risk_limit or 0.05,
-                min_coverage=coverage_target or 0.70,
-            )
-            crc_res = crc.predict(effective_probs, risk_limit=risk_limit)
-            prediction_set = crc_res.prediction_set
-            risk_guarantee_val = crc_res.risk_guarantee
-            guarantee_type_val = crc_res.guarantee_type
-            is_selected_val = crc_res.selected
-
-            if not crc_res.selected and active_abstention_policy.allow_abstain:
-                should_abstain = True
-                abstain_reason = "conformal_risk_limit_exceeded"
-                final_answer = None
+                if crc_res.selected is False and active_abstention_policy.allow_abstain:
+                    should_abstain = True
+                    abstain_reason = "conformal_risk_limit_exceeded"
+                    final_answer = None
+            else:
+                guarantee_type_val = "unavailable"
+                risk_guarantee_val = None
+                is_selected_val = None
+                prediction_set = None
 
         elif self.conformal_predictor is not None and self.conformal_predictor.fitted:
             k_list = question.option_keys()
