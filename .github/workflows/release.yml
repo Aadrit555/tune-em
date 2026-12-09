@@ -5,6 +5,9 @@ on:
     tags:
       - "v*.*.*"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,4 +34,16 @@ jobs:
           TWINE_PASSWORD: ${{ secrets.PYPI_API_TOKEN }}
         if: startsWith(github.ref, 'refs/tags/v') && env.TWINE_PASSWORD != ''
         run: twine upload dist/*
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            ## Tune-EM (${{ github.ref_name }})
+
+            - **Live Dashboard:** https://tune.aadrit.space
+            - **Changelog:** [CHANGELOG.md](https://github.com/Aadrit555/tune-em/blob/main/CHANGELOG.md)
+            - **Quick Run:** `pip install anydecision[server,hf] && anydecision serve --model sshleifer/tiny-gpt2`
 
