@@ -20,6 +20,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Architecture](https://img.shields.io/badge/Architecture-Typed%20Probabilistic%20Runtime-blueviolet)](#architecture)
 [![Coverage](https://img.shields.io/badge/Guarantees-Split--Conformal%20Risk%20Control-success)](#selective-conformal-risk-control)
+[![Live Dashboard](https://img.shields.io/badge/Dashboard-tune.aadrit.space-black?style=flat)](https://tune.aadrit.space)
 
 <p align="center">
   <img src="assets/mimir_decision.jpg" alt="Tune-EM: Probabilistic Decision Runtime" width="100%" />
@@ -28,6 +29,8 @@
 ---
 
 # From logits → probabilities → decisions.
+
+> **Live Dashboard:** [tune.aadrit.space](https://tune.aadrit.space) — Interactive decision console, demo clip, and one-click local PC model runner (`Qwen2.5-0.5B-Instruct`, `sshleifer/tiny-gpt2`, or any Hugging Face model).
 
 **Tune-EM** (`anydecision`) is a typed probabilistic decision runtime for open-weight causal language models. Instead of treating language models as open-ended text generators whose outputs must be scraped with regex or fragile JSON parsers, Tune-EM evaluates discrete candidate choices directly in the model's vocabulary and sequence log-probability space. The runtime isolates prompt context, mitigates prompt-format and label-order bias, applies post-hoc statistical calibration, quantifies uncertainty, optimizes operational actions under explicit loss matrices, and certifies selective predictions using split-conformal risk control.
 
