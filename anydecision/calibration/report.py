@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -19,6 +20,7 @@ from anydecision.calibration.metrics import (
 
 class CalibrationReport(BaseModel):
     """Statistical calibration and selective prediction report."""
+
     num_samples: int
     accuracy: float
     ece: float
@@ -29,8 +31,8 @@ class CalibrationReport(BaseModel):
     selective_accuracy_at_80_coverage: float
     coverage_at_target_error_5pct: float
     abstention_rate: float
-    reliability_diagram: List[Dict[str, Any]] = Field(default_factory=list)
-    risk_coverage_curve: List[Dict[str, float]] = Field(default_factory=list)
+    reliability_diagram: list[dict[str, Any]] = Field(default_factory=list)
+    risk_coverage_curve: list[dict[str, float]] = Field(default_factory=list)
 
     def summary(self) -> str:
         """Formatted human-readable summary table."""
@@ -127,4 +129,3 @@ class CalibrationReport(BaseModel):
             reliability_diagram=diag,
             risk_coverage_curve=curve,
         )
-

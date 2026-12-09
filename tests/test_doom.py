@@ -1,10 +1,8 @@
 """Tests for DOOM tactical decision environment and combat benchmark."""
 
-import pytest
 from anydecision.core.engine import DecisionEngine
 from anydecision.games.doom import (
     DoomCombatBenchmarkRunner,
-    DoomEnemy,
     DoomGameState,
     DoomScenarioEnvironment,
     DoomTacticalAgent,
@@ -49,7 +47,10 @@ def test_doom_tactical_agent_decision():
     action, decision, latency_ms = agent.decide_combat_action(state)
 
     assert len(action) > 0
-    assert any(term in action.lower() for term in ["fire", "strafe", "cover", "grab", "sprint", "chainsaw", "shoot", "dodge"])
+    assert any(
+        term in action.lower()
+        for term in ["fire", "strafe", "cover", "grab", "sprint", "chainsaw", "shoot", "dodge"]
+    )
     assert decision.selected_action == action
     assert decision.expected_utilities is not None
     assert latency_ms > 0.0

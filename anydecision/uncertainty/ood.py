@@ -13,7 +13,6 @@ adversarial evasion.
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -27,21 +26,20 @@ class OODDiagnosticsResult(BaseModel):
     be read as a heuristic shift-suspicion score in [0, 1], not a validated
     OOD-detection probability.
     """
+
     ood_score: float = Field(
         default=0.0,
-        description="Composite heuristic score [0, 1] where higher indicates higher shift suspicion."
+        description="Composite heuristic score [0, 1] where higher indicates higher shift suspicion.",
     )
     is_shift_suspected: bool = Field(
-        default=False,
-        description="Whether heuristic threshold was exceeded."
+        default=False, description="Whether heuristic threshold was exceeded."
     )
-    signals: Dict[str, float] = Field(
+    signals: dict[str, float] = Field(
         default_factory=dict,
-        description="Individual observable metrics (entropy, instability, collapse, sensitivity)."
+        description="Individual observable metrics (entropy, instability, collapse, sensitivity).",
     )
-    warning: Optional[str] = Field(
-        default=None,
-        description="Human-readable warning explaining why shift was flagged."
+    warning: str | None = Field(
+        default=None, description="Human-readable warning explaining why shift was flagged."
     )
 
 
@@ -63,11 +61,11 @@ class DistributionShiftHeuristic:
 
     def diagnose(
         self,
-        probabilities: Dict[str, float],
-        permutation_distributions: Optional[List[Dict[str, float]]] = None,
-        template_distributions: Optional[List[Dict[str, float]]] = None,
-        reference_centroid: Optional[np.ndarray] = None,
-        embedding: Optional[np.ndarray] = None,
+        probabilities: dict[str, float],
+        permutation_distributions: list[dict[str, float]] | None = None,
+        template_distributions: list[dict[str, float]] | None = None,
+        reference_centroid: np.ndarray | None = None,
+        embedding: np.ndarray | None = None,
     ) -> OODDiagnosticsResult:
         """Compute observable shift metrics for a given inference request."""
         prob_vals = list(probabilities.values())
@@ -138,4 +136,3 @@ class DistributionShiftHeuristic:
 # which makes the heuristic (non-validated) nature explicit.
 class OODDetector(DistributionShiftHeuristic):
     """Deprecated alias for DistributionShiftHeuristic (heuristic, not validated OOD detection)."""
-

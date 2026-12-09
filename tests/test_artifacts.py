@@ -1,7 +1,9 @@
 """Unit tests for calibration artifact serialization, schema validation, and integrity."""
 
 from pathlib import Path
+
 import pytest
+
 from anydecision.artifacts.saver import (
     IncompatibleArtifactError,
     IntegrityError,
@@ -67,4 +69,3 @@ def test_artifact_tamper_detection(tmp_path: Path):
 
     with pytest.raises(IntegrityError):
         load_calibration_artifact(filepath, expected_model="test-model")
-

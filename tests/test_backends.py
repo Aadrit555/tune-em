@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+
 from anydecision.backends.mock import MockBackend
 from anydecision.backends.registry import get_backend
 from anydecision.scoring.sequence import SequenceScoreResult
@@ -86,6 +87,7 @@ def test_vllm_import_guidance():
     """Verify vllm backend gives clear installation instructions when not installed."""
     try:
         from anydecision.backends.vllm import VLLMBackend
+
         with pytest.raises(ImportError, match="pip install 'anydecision\\[vllm\\]'"):
             VLLMBackend("dummy/model")
     except ImportError:

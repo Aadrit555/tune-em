@@ -1,8 +1,8 @@
 """Unit tests for decision theory, expected utility maximization, and execution compiler."""
 
 import pytest
-from anydecision import DecisionEngine, DecisionPolicy, Question
-from anydecision.theory.compiler import DecisionCompiler
+
+from anydecision import DecisionEngine, Question
 from anydecision.theory.utility import UtilityMatrix
 
 

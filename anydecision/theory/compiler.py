@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from anydecision.core.policies import DecisionPolicy
 from anydecision.core.question import Question
@@ -12,16 +11,17 @@ from anydecision.core.types import ReadoutStrategy
 
 class CompiledExecutionPlan(BaseModel):
     """An optimized, deterministic execution plan for evaluating a typed question."""
+
     question_id: str
     question_text: str
     target_level: str
     readout_strategy: str
     num_candidate_options: int
-    prompt_templates: List[str]
+    prompt_templates: list[str]
     num_permutations: int
     total_forward_passes: int
     backend_execution: str
-    calibration_method: Optional[str]
+    calibration_method: str | None
     selective_abstention_enabled: bool
     utility_optimization_enabled: bool
     estimated_tokens_per_pass: int
@@ -59,15 +59,11 @@ class DecisionCompiler:
         question: Question,
         policy: DecisionPolicy,
         backend_name: str = "mock",
-        calibration_name: Optional[str] = None,
+        calibration_name: str | None = None,
         has_utility_matrix: bool = False,
     ) -> CompiledExecutionPlan:
         # Determine number of templates
-        templates = (
-            ["minimal"]
-            if policy.level.value == "L0"
-            else policy.templates
-        )
+        templates = ["minimal"] if policy.level.value == "L0" else policy.templates
         # Determine permutations
         num_perms = 1 if policy.level.value == "L0" else policy.num_permutations
         total_passes = len(templates) * num_perms

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any, Dict, List, Optional, Sequence, Union
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 
 from anydecision.adaptation.online import OnlineAdapter
@@ -53,51 +55,50 @@ class DecisionEngine:
 
     def __init__(
         self,
-        model: Union[str, BaseBackend] = "mock",
-        default_level: Union[str, DecisionLevel] = DecisionLevel.L0,
-        calibrator: Optional[BaseCalibrator] = None,
-        conformal_predictor: Optional[ConformalPredictor] = None,
-        default_policy: Optional[DecisionPolicy] = None,
+        model: str | BaseBackend = "mock",
+        default_level: str | DecisionLevel = DecisionLevel.L0,
+        calibrator: BaseCalibrator | None = None,
+        conformal_predictor: ConformalPredictor | None = None,
+        default_policy: DecisionPolicy | None = None,
         **backend_kwargs: Any,
     ) -> None:
         self.backend: BaseBackend = get_backend(model, **backend_kwargs)
         self.metadata: ModelMetadata = self.backend.get_metadata()
         self.default_level: DecisionLevel = (
-            DecisionLevel(default_level)
-            if isinstance(default_level, str)
-            else default_level
+            DecisionLevel(default_level) if isinstance(default_level, str) else default_level
         )
-        self.calibrator: Optional[BaseCalibrator] = calibrator
-        self.conformal_predictor: Optional[ConformalPredictor] = conformal_predictor
+        self.calibrator: BaseCalibrator | None = calibrator
+        self.conformal_predictor: ConformalPredictor | None = conformal_predictor
         self.policy: DecisionPolicy = default_policy or DecisionPolicy(level=self.default_level)
         self.abstention_controller = AbstentionController(self.policy.abstention)
         self.ood_detector = OODDetector()
         self.adapter = OnlineAdapter()
         from anydecision.calibration.drift import CalibrationDriftMonitor
+
         self.drift_monitor = CalibrationDriftMonitor()
 
     def decide(
         self,
-        question: Union[Question, str],
-        choices: Optional[Sequence[str]] = None,
-        level: Optional[Union[str, DecisionLevel]] = None,
-        min_confidence: Optional[float] = None,
-        target_error: Optional[float] = None,
-        allow_abstain: Optional[bool] = None,
-        templates: Optional[Sequence[Union[str, PromptTemplate]]] = None,
-        num_permutations: Optional[int] = None,
-        trace: Optional[bool] = None,
+        question: Question | str,
+        choices: Sequence[str] | None = None,
+        level: str | DecisionLevel | None = None,
+        min_confidence: float | None = None,
+        target_error: float | None = None,
+        allow_abstain: bool | None = None,
+        templates: Sequence[str | PromptTemplate] | None = None,
+        num_permutations: int | None = None,
+        trace: bool | None = None,
         scoring_method: str = "length_normalized",
-        actions: Optional[Dict[str, float]] = None,
-        utility_matrix: Optional[UtilityMatrix] = None,
-        policy: Optional[DecisionPolicy] = None,
+        actions: dict[str, float] | None = None,
+        utility_matrix: UtilityMatrix | None = None,
+        policy: DecisionPolicy | None = None,
         adaptive: bool = False,
-        adaptive_config: Optional[Any] = None,
+        adaptive_config: Any | None = None,
         track_layer_trajectory: bool = False,
-        risk_limit: Optional[float] = None,
-        coverage_target: Optional[float] = None,
-        group_id: Optional[str] = None,
-        context: Optional[Any] = None,
+        risk_limit: float | None = None,
+        coverage_target: float | None = None,
+        group_id: str | None = None,
+        context: Any | None = None,
     ) -> Decision:
         """Execute a typed decision for a given question.
 
@@ -126,7 +127,9 @@ class DecisionEngine:
         """
         if isinstance(question, str):
             if choices is None:
-                raise ValueError("When providing a string prompt to decide(), candidate 'choices' must be provided.")
+                raise ValueError(
+                    "When providing a string prompt to decide(), candidate 'choices' must be provided."
+                )
             question = Question.choice(text=question, choices=list(choices))
 
         if adaptive:
@@ -148,16 +151,11 @@ class DecisionEngine:
         start_time = time.perf_counter()
         active_policy = policy or self.policy
         target_level = (
-            DecisionLevel(level)
-            if isinstance(level, str)
-            else (level or active_policy.level)
+            DecisionLevel(level) if isinstance(level, str) else (level or active_policy.level)
         )
 
         enable_trace = trace if trace is not None else self.policy.enable_trace
-        decision_trace = (
-            DecisionTrace(question_id=question.id) if enable_trace else None
-        )
-
+        decision_trace = DecisionTrace(question_id=question.id) if enable_trace else None
 
         if decision_trace:
             decision_trace.add_step(
@@ -170,7 +168,7 @@ class DecisionEngine:
 
         if question.answer_type == AnswerType.MULTI_CHOICE:
             # Independent multi-label Bernoulli evaluation per candidate tag
-            independent_probs: Dict[str, float] = {}
+            independent_probs: dict[str, float] = {}
             threshold = float(question.metadata.get("threshold", 0.5) if question.metadata else 0.5)
             if min_confidence is not None:
                 threshold = min_confidence
@@ -184,7 +182,11 @@ class DecisionEngine:
                 p_yes = binary_probs.get("yes", 0.5)
                 independent_probs[opt.key] = float(p_yes)
 
-            selected_labels = [opt.key for opt in question.options if independent_probs.get(opt.key, 0.0) >= threshold]
+            selected_labels = [
+                opt.key
+                for opt in question.options
+                if independent_probs.get(opt.key, 0.0) >= threshold
+            ]
             selected_labels.sort(key=lambda k: independent_probs[k], reverse=True)
 
             top_prob = max(independent_probs.values()) if independent_probs else 0.0
@@ -239,11 +241,11 @@ class DecisionEngine:
         # Check for semantic aliases
         semantic_registry = None
         has_aliases = any(
-            bool(opt.metadata and opt.metadata.get("aliases"))
-            for opt in question.options
+            bool(opt.metadata and opt.metadata.get("aliases")) for opt in question.options
         )
         if has_aliases:
             from anydecision.core.semantic_option import SemanticOption, SemanticOptionRegistry
+
             s_opts = [
                 SemanticOption(
                     id=opt.key,
@@ -257,7 +259,7 @@ class DecisionEngine:
             candidate_strings = semantic_registry.expand_candidate_strings()
 
         # Build prompt templates
-        template_objs: List[PromptTemplate] = []
+        template_objs: list[PromptTemplate] = []
         if templates:
             for t in templates:
                 if isinstance(t, PromptTemplate):
@@ -269,9 +271,7 @@ class DecisionEngine:
             if target_level == DecisionLevel.L0:
                 template_objs = [DEFAULT_TEMPLATES.get("minimal")]
             else:
-                template_objs = [
-                    DEFAULT_TEMPLATES.get(t_name) for t_name in self.policy.templates
-                ]
+                template_objs = [DEFAULT_TEMPLATES.get(t_name) for t_name in self.policy.templates]
 
         # Determine permutations
         if target_level == DecisionLevel.L0:
@@ -281,10 +281,10 @@ class DecisionEngine:
             orderings = generate_permutations(question.option_keys(), max_permutations=n_perms)
 
         # Execute evaluation runs across templates and permutations
-        run_distributions: List[Dict[str, float]] = []
+        run_distributions: list[dict[str, float]] = []
         backend_calls = 0
 
-        for t_idx, tmpl in enumerate(template_objs):
+        for _t_idx, tmpl in enumerate(template_objs):
             for p_idx, order in enumerate(orderings):
                 if context is not None and hasattr(context, "render_isolated_prompt"):
                     opts_formatted = "\n".join(f"- {opt.label}" for opt in question.options)
@@ -334,14 +334,16 @@ class DecisionEngine:
         )
 
         # Calibrated probabilities (L2)
-        calibrated_probs: Optional[Dict[str, float]] = None
+        calibrated_probs: dict[str, float] | None = None
         is_calibrated = False
         method_str = "raw" if target_level == DecisionLevel.L0 else "zero_label"
 
         if target_level == DecisionLevel.L2:
             if self.calibrator is not None:
                 if getattr(self.calibrator, "type", "") == "hierarchical":
-                    calibrated_probs = self.calibrator.calibrate_dict(raw_probs, group_id=group_id, question_id=question.id)
+                    calibrated_probs = self.calibrator.calibrate_dict(
+                        raw_probs, group_id=group_id, question_id=question.id
+                    )
                 else:
                     calibrated_probs = self.calibrator.calibrate_dict(raw_probs)
                 is_calibrated = True
@@ -385,13 +387,14 @@ class DecisionEngine:
         final_answer = None if should_abstain else top_answer
 
         # Prediction set & Conformal Risk Control
-        prediction_set: Optional[List[str]] = None
-        risk_guarantee_val: Optional[float] = None
-        guarantee_type_val: Optional[str] = None
-        is_selected_val: Optional[bool] = None
+        prediction_set: list[str] | None = None
+        risk_guarantee_val: float | None = None
+        guarantee_type_val: str | None = None
+        is_selected_val: bool | None = None
 
         if risk_limit is not None or coverage_target is not None:
             from anydecision.calibration.selective_conformal import SelectiveConformalPredictor
+
             crc = SelectiveConformalPredictor(
                 risk_limit=risk_limit or 0.05,
                 min_coverage=coverage_target or 0.70,
@@ -413,7 +416,7 @@ class DecisionEngine:
             prediction_set = self.conformal_predictor.predict_set(prob_arr, k_list)
 
         # Expected value for numeric score or ordinal questions
-        expected_val: Optional[float] = None
+        expected_val: float | None = None
         if question.answer_type in (AnswerType.NUMERIC_SCORE, AnswerType.ORDINAL):
             val_sum = 0.0
             has_val = False
@@ -467,15 +470,17 @@ class DecisionEngine:
             else getattr(active_policy, "utility_matrix", None)
         )
 
-        selected_act: Optional[str] = None
-        expected_utilities: Dict[str, float] = {}
-        optimal_eu: Optional[float] = None
-        action_regret: Optional[float] = None
+        selected_act: str | None = None
+        expected_utilities: dict[str, float] = {}
+        optimal_eu: float | None = None
+        action_regret: float | None = None
         is_escalated: bool = False
-        escalation_reason_str: Optional[str] = None
+        escalation_reason_str: str | None = None
 
         if effective_utility_matrix is not None:
-            best_act, best_eu, act_regret, eus = effective_utility_matrix.select_optimal_action(effective_probs)
+            best_act, best_eu, act_regret, eus = effective_utility_matrix.select_optimal_action(
+                effective_probs
+            )
             selected_act = best_act
             expected_utilities = eus
             optimal_eu = best_eu
@@ -484,9 +489,7 @@ class DecisionEngine:
             # Check if escalation / human review was triggered
             if best_act in ("human_review", "escalate", "manual_review"):
                 is_escalated = True
-                escalation_reason_str = (
-                    f"Decision-Theoretic: Action '{best_act}' maximizes expected utility ({best_eu:.2f})"
-                )
+                escalation_reason_str = f"Decision-Theoretic: Action '{best_act}' maximizes expected utility ({best_eu:.2f})"
 
         if decision_trace:
             decision_trace.add_step(
@@ -508,7 +511,11 @@ class DecisionEngine:
 
         # Choice margin and predictive entropy
         sorted_probs = [v for k, v in sorted_candidates]
-        margin = float(sorted_probs[0] - sorted_probs[1]) if len(sorted_probs) > 1 else float(sorted_probs[0])
+        margin = (
+            float(sorted_probs[0] - sorted_probs[1])
+            if len(sorted_probs) > 1
+            else float(sorted_probs[0])
+        )
         pred_entropy = float(entropy_nats)
 
         # Raw vocabulary logprob and model token probability if available
@@ -554,7 +561,7 @@ class DecisionEngine:
         self,
         prompt: str,
         choices: Sequence[str],
-        level: Optional[Union[str, DecisionLevel]] = None,
+        level: str | DecisionLevel | None = None,
         **kwargs: Any,
     ) -> Decision:
         """Universal non-autoregressive decision interface (analogous to von.choose).
@@ -577,12 +584,15 @@ class DecisionEngine:
     def analyze_layer_trajectory(
         self,
         question: Question,
-        layers: Optional[Sequence[int]] = None,
+        layers: Sequence[int] | None = None,
         emergence_confidence_threshold: float = 0.65,
     ) -> Any:
         """Analyze model internal decision trajectory across transformer layer depth."""
         from anydecision.representations.trajectory import LayerTrajectoryAnalyzer
-        analyzer = LayerTrajectoryAnalyzer(emergence_confidence_threshold=emergence_confidence_threshold)
+
+        analyzer = LayerTrajectoryAnalyzer(
+            emergence_confidence_threshold=emergence_confidence_threshold
+        )
         template = DEFAULT_TEMPLATES.get("structured")
         prompt = template.render(question)
         candidate_strings = {opt.key: opt.label for opt in question.options}
@@ -599,13 +609,14 @@ class DecisionEngine:
         pool: Sequence[Question],
         budget: int = 25,
         criterion: str = "hybrid",
-    ) -> List[Question]:
+    ) -> list[Question]:
         """Identify and rank the most informative calibration examples from an unlabeled pool.
 
         Uses active learning information metrics (entropy, margin proximity, template disagreement,
         and OOD scores) to minimize annotation cost.
         """
         from anydecision.calibration.active import ActiveCalibrator, ActiveSelectionCriterion
+
         crit = ActiveSelectionCriterion(criterion) if isinstance(criterion, str) else criterion
         selector = ActiveCalibrator(criterion=crit)
         return selector.suggest_calibration_examples(pool=pool, engine=self, budget=budget)
@@ -613,10 +624,10 @@ class DecisionEngine:
     def decide_adaptive(
         self,
         question: Question,
-        policy: Optional[DecisionPolicy] = None,
-        adaptive_config: Optional[Any] = None,
-        actions: Optional[Dict[str, float]] = None,
-        utility_matrix: Optional[UtilityMatrix] = None,
+        policy: DecisionPolicy | None = None,
+        adaptive_config: Any | None = None,
+        actions: dict[str, float] | None = None,
+        utility_matrix: UtilityMatrix | None = None,
         **kwargs: Any,
     ) -> Decision:
         """Execute decision adaptively using confidence-triggered early exit (L0 -> L1 -> L2 -> Abstain).
@@ -625,6 +636,7 @@ class DecisionEngine:
         respecting latency SLAs and compute budgets.
         """
         from anydecision.adaptive.router import AdaptiveComputeConfig, AdaptiveComputeRouter
+
         if isinstance(adaptive_config, AdaptiveComputeConfig):
             cfg = adaptive_config
         elif isinstance(adaptive_config, dict):
@@ -643,10 +655,9 @@ class DecisionEngine:
         )
 
     def compile(
-
         self,
         question: Question,
-        policy: Optional[DecisionPolicy] = None,
+        policy: DecisionPolicy | None = None,
     ) -> CompiledExecutionPlan:
         """Compile a Question and DecisionPolicy into an inspectable, optimized execution plan."""
         active_policy = policy or self.policy
@@ -662,18 +673,22 @@ class DecisionEngine:
     def batch_decide(
         self,
         questions: Sequence[Question],
-        level: Optional[Union[str, DecisionLevel]] = None,
+        level: str | DecisionLevel | None = None,
         **kwargs: Any,
-    ) -> List[Decision]:
+    ) -> list[Decision]:
         """Perform batched decisions across multiple questions using vectorized model forward passes."""
         if not questions:
             return []
 
-        target_level = DecisionLevel(level) if isinstance(level, str) else (level or self.default_level)
+        target_level = (
+            DecisionLevel(level) if isinstance(level, str) else (level or self.default_level)
+        )
 
         has_multi_token = any(
             q.readout_strategy == ReadoutStrategy.MULTI_TOKEN_SEQUENCE
-            or self.backend.requires_sequence_scoring(q.text, {opt.key: opt.label for opt in q.options})
+            or self.backend.requires_sequence_scoring(
+                q.text, {opt.key: opt.label for opt in q.options}
+            )
             for q in questions
         )
 
@@ -698,14 +713,20 @@ class DecisionEngine:
         total_latency_ms = (time.perf_counter() - start_time) * 1000.0
         per_item_latency = total_latency_ms / max(1, len(questions))
 
-        effective_utility_matrix = kwargs.get("utility_matrix") or getattr(self.policy, "utility_matrix", None)
+        effective_utility_matrix = kwargs.get("utility_matrix") or getattr(
+            self.policy, "utility_matrix", None
+        )
 
         decisions = []
-        for q, lps in zip(questions, batch_logprobs):
+        for _q, lps in zip(questions, batch_logprobs, strict=False):
             probs = normalize_log_probabilities(lps)
             sorted_candidates = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)
             top_answer, top_confidence = sorted_candidates[0] if sorted_candidates else (None, 0.0)
-            margin = float(sorted_candidates[0][1] - sorted_candidates[1][1]) if len(sorted_candidates) > 1 else float(top_confidence)
+            margin = (
+                float(sorted_candidates[0][1] - sorted_candidates[1][1])
+                if len(sorted_candidates) > 1
+                else float(top_confidence)
+            )
             entropy_nats = compute_entropy(list(probs.values()))
             posterior_risk = float(1.0 - top_confidence)
 
@@ -716,24 +737,24 @@ class DecisionEngine:
             )
 
             # Decision Theory & Action Economics in batch
-            selected_act: Optional[str] = None
-            expected_utilities: Dict[str, float] = {}
-            optimal_eu: Optional[float] = None
-            action_regret: Optional[float] = None
+            selected_act: str | None = None
+            expected_utilities: dict[str, float] = {}
+            optimal_eu: float | None = None
+            action_regret: float | None = None
             is_escalated: bool = False
-            escalation_reason_str: Optional[str] = None
+            escalation_reason_str: str | None = None
 
             if effective_utility_matrix is not None:
-                best_act, best_eu, act_regret, eus = effective_utility_matrix.select_optimal_action(probs)
+                best_act, best_eu, act_regret, eus = effective_utility_matrix.select_optimal_action(
+                    probs
+                )
                 selected_act = best_act
                 expected_utilities = eus
                 optimal_eu = best_eu
                 action_regret = act_regret
                 if best_act in ("human_review", "escalate", "manual_review"):
                     is_escalated = True
-                    escalation_reason_str = (
-                        f"Decision-Theoretic: Action '{best_act}' maximizes expected utility ({best_eu:.2f})"
-                    )
+                    escalation_reason_str = f"Decision-Theoretic: Action '{best_act}' maximizes expected utility ({best_eu:.2f})"
 
             diag = Diagnostics(
                 backend=self.metadata.backend_name,
@@ -750,60 +771,64 @@ class DecisionEngine:
             raw_vocab_lp = last_raw.get(top_answer) if top_answer is not None else None
             raw_token_prob = float(np.exp(raw_vocab_lp)) if raw_vocab_lp is not None else None
 
-            decisions.append(Decision(
-                answer=None if should_abstain else top_answer,
-                probabilities=probs,
-                confidence=top_confidence,
-                choice_probability=top_confidence,
-                raw_vocab_logprob=raw_vocab_lp,
-                model_token_probability=raw_token_prob,
-                choice_margin=margin,
-                predictive_entropy=entropy_nats,
-                calibrated_error_estimate=posterior_risk,
-                uncertainty=float(1.0 - top_confidence),
-                level=target_level.value,
-                method="batched_vectorized",
-                abstained=should_abstain,
-                reason=abstain_reason,
-                risk=posterior_risk,
-                selected_action=selected_act,
-                expected_utilities=expected_utilities,
-                optimal_action_utility=optimal_eu,
-                action_regret=action_regret,
-                escalated=is_escalated,
-                escalation_reason=escalation_reason_str,
-                diagnostics=diag,
-                latency_ms=per_item_latency,
-                backend_calls=1,
-            ))
+            decisions.append(
+                Decision(
+                    answer=None if should_abstain else top_answer,
+                    probabilities=probs,
+                    confidence=top_confidence,
+                    choice_probability=top_confidence,
+                    raw_vocab_logprob=raw_vocab_lp,
+                    model_token_probability=raw_token_prob,
+                    choice_margin=margin,
+                    predictive_entropy=entropy_nats,
+                    calibrated_error_estimate=posterior_risk,
+                    uncertainty=float(1.0 - top_confidence),
+                    level=target_level.value,
+                    method="batched_vectorized",
+                    abstained=should_abstain,
+                    reason=abstain_reason,
+                    risk=posterior_risk,
+                    selected_action=selected_act,
+                    expected_utilities=expected_utilities,
+                    optimal_action_utility=optimal_eu,
+                    action_regret=action_regret,
+                    escalated=is_escalated,
+                    escalation_reason=escalation_reason_str,
+                    diagnostics=diag,
+                    latency_ms=per_item_latency,
+                    backend_calls=1,
+                )
+            )
 
         return decisions
 
     async def async_decide(
         self,
         question: Question,
-        level: Optional[Union[str, DecisionLevel]] = None,
+        level: str | DecisionLevel | None = None,
         **kwargs: Any,
     ) -> Decision:
         """Asynchronous decision execution."""
         loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, lambda: self.decide(question, level=level, **kwargs))
+        return await loop.run_in_executor(
+            None, lambda: self.decide(question, level=level, **kwargs)
+        )
 
     async def async_batch_decide(
         self,
         questions: Sequence[Question],
-        level: Optional[Union[str, DecisionLevel]] = None,
+        level: str | DecisionLevel | None = None,
         **kwargs: Any,
-    ) -> List[Decision]:
+    ) -> list[Decision]:
         """Asynchronous batched decisions."""
         tasks = [self.async_decide(q, level=level, **kwargs) for q in questions]
         return await asyncio.gather(*tasks)
 
     def calibrate(
         self,
-        calibration_dataset: List[Dict[str, Any]],
+        calibration_dataset: list[dict[str, Any]],
         method: str = "temperature",
-        option_keys: Optional[List[str]] = None,
+        option_keys: list[str] | None = None,
     ) -> BaseCalibrator:
         """Fit a post-hoc calibration head on labeled validation data.
 
@@ -881,7 +906,7 @@ class DecisionEngine:
         question: Question,
         prediction: str,
         label: str,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> bool:
         """Online adaptation hook for streaming labeled feedback."""
         # Execute fast L0 or L1 to obtain probability distribution
@@ -924,4 +949,3 @@ class DecisionEngine:
             expected_revision=self.metadata.model_revision if verify_model else None,
         )
         self.calibrator = calibrator
-

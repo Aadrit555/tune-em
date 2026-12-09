@@ -9,7 +9,6 @@ options/mask/label_index). JevBench TEST is never included.
 from __future__ import annotations
 
 import argparse
-import io
 import json
 from pathlib import Path
 
@@ -27,12 +26,18 @@ def read_parquet(repo: str, path: str) -> list[dict]:
 
 
 @torch.no_grad()
-def encode(texts: list[str], tok, model, batch_size: int = 16, max_length: int = 256,
-           pool: str = "mean") -> np.ndarray:
+def encode(
+    texts: list[str], tok, model, batch_size: int = 16, max_length: int = 256, pool: str = "mean"
+) -> np.ndarray:
     vecs = []
     for i in range(0, len(texts), batch_size):
-        enc = tok(texts[i:i + batch_size], return_tensors="pt",
-                  padding=True, truncation=True, max_length=max_length)
+        enc = tok(
+            texts[i : i + batch_size],
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=max_length,
+        )
         out = model(**enc)
         h = out.last_hidden_state.float()
         if pool == "mean":
@@ -41,7 +46,7 @@ def encode(texts: list[str], tok, model, batch_size: int = 16, max_length: int =
         else:
             v = h[:, 0, :]
         v = v.cpu().numpy()
-        v /= (np.linalg.norm(v, axis=1, keepdims=True) + 1e-12)
+        v /= np.linalg.norm(v, axis=1, keepdims=True) + 1e-12
         vecs.append(v)
         if (i // batch_size) % 20 == 0:
             print(f"  encoded {i}/{len(texts)}", flush=True)
@@ -69,8 +74,10 @@ def main() -> None:
 
     # 1. ARC-Easy + ARC-Challenge train (real labels, open licence for eval use).
     n_arc = 0
-    for subset, path in (("easy", "ARC-Easy/train-00000-of-00001.parquet"),
-                         ("challenge", "ARC-Challenge/train-00000-of-00001.parquet")):
+    for subset, path in (
+        ("easy", "ARC-Easy/train-00000-of-00001.parquet"),
+        ("challenge", "ARC-Challenge/train-00000-of-00001.parquet"),
+    ):
         for row in read_parquet("allenai/ai2_arc", path):
             if n_arc >= args.max_arc:
                 break
@@ -81,7 +88,7 @@ def main() -> None:
             if ans not in labels:
                 continue
             premises.append(stem)
-            opt_lists.append([f"{l}: {t}" for l, t in zip(labels, texts)])
+            opt_lists.append([f"{lbl}: {t}" for lbl, t in zip(labels, texts, strict=False)])
             label_idx.append(labels.index(ans))
             ids.append(f"arc-{subset}-{row['id']}")
             n_arc += 1
@@ -96,6 +103,7 @@ def main() -> None:
             items[d["id"]] = d
     train_ids = json.load(open(args.splits, encoding="utf-8"))["splits"]["train"]
     import sys
+
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from adapters import describe_item, score_levels
 
@@ -110,12 +118,14 @@ def main() -> None:
             otexts = [f"{lab}: {crit.get(lab, lab)}" for lab in labels]
         elif qtype == "noul":
             import sys as _sys
+
             _sys.path.insert(0, str(Path(__file__).resolve().parent))
             from adapters import noul_option_texts
+
             labels, otexts = noul_option_texts(item)
         else:
             levels = score_levels(item)
-            otexts = [f"{lab}: {desc}" for lab, desc in zip(labels, levels)]
+            otexts = [f"{lab}: {desc}" for lab, desc in zip(labels, levels, strict=False)]
         premises.append(premise)
         opt_lists.append(otexts)
         label_idx.append(labels.index(exp))
@@ -131,7 +141,7 @@ def main() -> None:
     # premise in one sequence so cross-attention can model the match
     # (option-marker style). The pair CLS becomes the option representation.
     pair_texts = []
-    for premise, opts in zip(premises, opt_lists):
+    for premise, opts in zip(premises, opt_lists, strict=False):
         for otext in opts:
             pair_texts.append(f"{premise}\nCandidate: {otext}")
     flat_enc = encode(pair_texts, tok, model, max_length=512, pool=args.pool)  # flat option order
@@ -143,7 +153,7 @@ def main() -> None:
     mask = np.zeros((len(ids), cmax), dtype=np.float32)
     pos = 0
     for i, n in enumerate(n_opts):
-        opts[i, :n] = flat_enc[pos:pos + n]
+        opts[i, :n] = flat_enc[pos : pos + n]
         mask[i, :n] = 1.0
         pos += n
 
@@ -155,15 +165,21 @@ def main() -> None:
     # Stable early-stopping split: last `heldout` ARC items -> aux-dev.
     # JB-train stays in training; JB-dev/JB-test are never included.
     dev_sel = np.zeros(len(ids), dtype=bool)
-    dev_sel[n_arc - args.heldout:n_arc] = True
+    dev_sel[n_arc - args.heldout : n_arc] = True
     tr_sel = ~dev_sel
 
     def _write(path: Path, sel: np.ndarray) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(
-            path, ids=ids_a[sel], tiers=tiers_a[sel], qtypes=qtypes_a[sel],
-            expected=expected_a[sel], context=ctx[sel], options=opts[sel],
-            mask=mask[sel], label_index=label_a[sel],
+            path,
+            ids=ids_a[sel],
+            tiers=tiers_a[sel],
+            qtypes=qtypes_a[sel],
+            expected=expected_a[sel],
+            context=ctx[sel],
+            options=opts[sel],
+            mask=mask[sel],
+            label_index=label_a[sel],
             backbone=np.array([args.backbone]),
         )
 

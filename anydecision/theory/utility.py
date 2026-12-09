@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 
@@ -13,21 +12,24 @@ class UtilityMatrix(BaseModel):
     rational agents select actions that maximize Expected Utility:
         EU(a) = sum_{y} P(y | x) * U(a, y)
     """
-    actions: List[str] = Field(description="List of available operational actions (e.g. approve, reject, escalate).")
-    states: List[str] = Field(description="List of possible true world states / question outcomes.")
-    matrix: Dict[str, Dict[str, float]] = Field(
+
+    actions: list[str] = Field(
+        description="List of available operational actions (e.g. approve, reject, escalate)."
+    )
+    states: list[str] = Field(description="List of possible true world states / question outcomes.")
+    matrix: dict[str, dict[str, float]] = Field(
         description="Nested mapping: action -> state -> utility value (higher is better)."
     )
 
     @classmethod
     def from_action_costs(
         cls,
-        action_costs: Dict[str, float],
-        states: List[str],
-        correct_action_for_state: Optional[Dict[str, str]] = None,
+        action_costs: dict[str, float],
+        states: list[str],
+        correct_action_for_state: dict[str, str] | None = None,
         correct_reward: float = 10.0,
         incorrect_penalty: float = -20.0,
-        safe_actions: Tuple[str, ...] = ("human_review", "escalate", "abstain", "manual_review"),
+        safe_actions: tuple[str, ...] = ("human_review", "escalate", "abstain", "manual_review"),
     ) -> UtilityMatrix:
         """Create utility matrix with an explicit action<->state mapping.
 
@@ -40,7 +42,7 @@ class UtilityMatrix(BaseModel):
         state; all other mismatches receive ``incorrect_penalty + base_cost``.
         """
         actions = list(action_costs.keys())
-        matrix: Dict[str, Dict[str, float]] = {}
+        matrix: dict[str, dict[str, float]] = {}
 
         for act in actions:
             matrix[act] = {}
@@ -54,7 +56,7 @@ class UtilityMatrix(BaseModel):
                     is_correct = correct_action_for_state.get(state) == act
                 else:
                     # Explicit default: exact equality only, never fuzzy matching.
-                    is_correct = (act == state)
+                    is_correct = act == state
                 if is_correct:
                     matrix[act][state] = correct_reward + base_cost
                 else:
@@ -65,11 +67,11 @@ class UtilityMatrix(BaseModel):
     @classmethod
     def standard_classification_costs(
         cls,
-        classes: List[str],
+        classes: list[str],
         cost_false_positive: float = 5.0,
         cost_false_negative: float = 20.0,
         human_review_cost: float = 2.0,
-        positive_class: Optional[str] = None,
+        positive_class: str | None = None,
     ) -> UtilityMatrix:
         """Construct standard asymmetric cost matrix with human-in-the-loop fallback.
 
@@ -82,11 +84,9 @@ class UtilityMatrix(BaseModel):
         must be a member of ``classes`` when given.
         """
         if positive_class is not None and positive_class not in classes:
-            raise ValueError(
-                f"positive_class={positive_class!r} must be one of classes={classes}."
-            )
+            raise ValueError(f"positive_class={positive_class!r} must be one of classes={classes}.")
         actions = [f"act_{c}" for c in classes] + ["human_review"]
-        matrix: Dict[str, Dict[str, float]] = {}
+        matrix: dict[str, dict[str, float]] = {}
 
         for c_act in classes:
             act_name = f"act_{c_act}"
@@ -111,13 +111,13 @@ class UtilityMatrix(BaseModel):
 
     def compute_expected_utilities(
         self,
-        probabilities: Dict[str, float],
-    ) -> Dict[str, float]:
+        probabilities: dict[str, float],
+    ) -> dict[str, float]:
         """Compute expected utility for every defined action given state probability distribution.
 
         EU(a) = sum_{y} P(y | x) * U(a, y)
         """
-        expected_utilities: Dict[str, float] = {}
+        expected_utilities: dict[str, float] = {}
 
         for act in self.actions:
             eu = 0.0
@@ -131,8 +131,8 @@ class UtilityMatrix(BaseModel):
 
     def select_optimal_action(
         self,
-        probabilities: Dict[str, float],
-    ) -> Tuple[str, float, float, Dict[str, float]]:
+        probabilities: dict[str, float],
+    ) -> tuple[str, float, float, dict[str, float]]:
         """Select action maximizing expected utility.
 
         Returns:

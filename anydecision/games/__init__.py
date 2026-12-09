@@ -14,20 +14,18 @@ from anydecision.games.doom import (
     DoomScenarioEnvironment,
     DoomTacticalAgent,
 )
-
+from anydecision.games.doom_estimator import (
+    DoomEstimator,
+    label_trajectories,
+    save_estimator,
+    train_estimator,
+)
 from anydecision.games.ultimate_doom import (
     RealDoomEvaluator,
     RealDoomMap,
     RealDoomScoreReport,
     RealWadEntity,
     UltimateDoomWadParser,
-)
-
-from anydecision.games.doom_estimator import (
-    DoomEstimator,
-    label_trajectories,
-    save_estimator,
-    train_estimator,
 )
 from anydecision.games.vizdoom_env import (
     FEATURE_ORDER,
@@ -59,5 +57,3 @@ __all__ = [
     "save_estimator",
     "train_estimator",
 ]
-
-

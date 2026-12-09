@@ -1,6 +1,7 @@
 """Tests for authentic Ultimate DOOM IWAD parsing and combat decision evaluation."""
 
 import os
+
 import pytest
 from typer.testing import CliRunner
 
@@ -106,4 +107,3 @@ def test_real_doom_cli_command(wad_path):
     assert result.exit_code == 0
     assert "ULTIMATE DOOM" in result.output
     assert "SCORECARD" in result.output
-

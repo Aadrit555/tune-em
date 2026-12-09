@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 from scipy.optimize import minimize_scalar
 
@@ -25,7 +26,7 @@ class TemperatureScaling(BaseCalibrator):
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[List[str]] = None,
+        option_keys: list[str] | None = None,
     ) -> TemperatureScaling:
         """Find optimal temperature minimizing Negative Log-Likelihood."""
         probs = np.asarray(probabilities, dtype=np.float64)
@@ -39,7 +40,9 @@ class TemperatureScaling(BaseCalibrator):
             scaled_logits = logits / t
             # Log-softmax per row
             max_logits = np.max(scaled_logits, axis=-1, keepdims=True)
-            log_sum_exp = max_logits + np.log(np.sum(np.exp(scaled_logits - max_logits), axis=-1, keepdims=True))
+            log_sum_exp = max_logits + np.log(
+                np.sum(np.exp(scaled_logits - max_logits), axis=-1, keepdims=True)
+            )
             log_probs = scaled_logits - log_sum_exp
             # Gather correct label log-probs
             correct_log_probs = log_probs[np.arange(len(lbls)), lbls]
@@ -58,7 +61,7 @@ class TemperatureScaling(BaseCalibrator):
         logits = np.log(np.clip(probs, eps, 1.0 - eps))
         return softmax(logits, temperature=self.temperature)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "temperature_scaling",
             "temperature": self.temperature,
@@ -66,8 +69,7 @@ class TemperatureScaling(BaseCalibrator):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> TemperatureScaling:
+    def from_dict(cls, data: dict[str, Any]) -> TemperatureScaling:
         inst = cls(temperature=data.get("temperature", 1.0))
         inst.fitted = data.get("fitted", True)
         return inst
-

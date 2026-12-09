@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 from sklearn.isotonic import IsotonicRegression
 
@@ -16,7 +17,7 @@ class IsotonicCalibration(BaseCalibrator):
     """
 
     def __init__(self) -> None:
-        self.regressors: List[IsotonicRegression] = []
+        self.regressors: list[IsotonicRegression] = []
         self.num_classes: int = 0
         self.fitted: bool = False
 
@@ -24,7 +25,7 @@ class IsotonicCalibration(BaseCalibrator):
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[List[str]] = None,
+        option_keys: list[str] | None = None,
     ) -> IsotonicCalibration:
         probs = np.asarray(probabilities, dtype=np.float64)
         lbls = np.asarray(labels, dtype=np.int64)
@@ -63,14 +64,20 @@ class IsotonicCalibration(BaseCalibrator):
 
         return normalized.squeeze(0) if is_1d else normalized
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         # Serialize piecewise thresholds
         reg_data = []
         for iso in self.regressors:
-            reg_data.append({
-                "x_thresholds": iso.X_thresholds_.tolist() if hasattr(iso, "X_thresholds_") else [],
-                "y_thresholds": iso.y_thresholds_.tolist() if hasattr(iso, "y_thresholds_") else [],
-            })
+            reg_data.append(
+                {
+                    "x_thresholds": iso.X_thresholds_.tolist()
+                    if hasattr(iso, "X_thresholds_")
+                    else [],
+                    "y_thresholds": iso.y_thresholds_.tolist()
+                    if hasattr(iso, "y_thresholds_")
+                    else [],
+                }
+            )
         return {
             "type": "isotonic_calibration",
             "num_classes": self.num_classes,
@@ -79,7 +86,7 @@ class IsotonicCalibration(BaseCalibrator):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> IsotonicCalibration:
+    def from_dict(cls, data: dict[str, Any]) -> IsotonicCalibration:
         inst = cls()
         inst.num_classes = data.get("num_classes", 0)
         inst.regressors = []
@@ -93,4 +100,3 @@ class IsotonicCalibration(BaseCalibrator):
             inst.regressors.append(iso)
         inst.fitted = data.get("fitted", True)
         return inst
-

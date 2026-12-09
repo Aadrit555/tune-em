@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import os
 import time
-from typing import Dict, List, Optional
 
 from rich.align import Align
 from rich.box import DOUBLE, HEAVY, ROUNDED
@@ -44,7 +43,7 @@ from anydecision.evaluation.economics import DecisionEconomicsEvaluator, Economi
 from anydecision.theory.utility import UtilityMatrix
 
 ASCII_BANNER = r"""
-  _______ _    _ _   _ ______     ______ __  __ 
+  _______ _    _ _   _ ______     ______ __  __
  |__   __| |  | | \ | |  ____|   |  ____|  \/  |
     | |  | |  | |  \| | |__ _____| |__  | \  / |
     | |  | |  | | . ` |  __|_____|  __| | |\/| |
@@ -61,8 +60,16 @@ PRESETS = [
         "actions": {"escalate": -2.0, "resolve_automated": 5.0, "request_more_info": -0.5},
         "utilities": {
             "escalate": {"escalate": 8.0, "resolve_automated": -15.0, "request_more_info": -2.0},
-            "resolve_automated": {"escalate": -30.0, "resolve_automated": 10.0, "request_more_info": -5.0},
-            "request_more_info": {"escalate": 0.0, "resolve_automated": 0.0, "request_more_info": 4.0},
+            "resolve_automated": {
+                "escalate": -30.0,
+                "resolve_automated": 10.0,
+                "request_more_info": -5.0,
+            },
+            "request_more_info": {
+                "escalate": 0.0,
+                "resolve_automated": 0.0,
+                "request_more_info": 4.0,
+            },
         },
     },
     {
@@ -93,9 +100,24 @@ PRESETS = [
         "choices": ["resuscitation", "emergent", "urgent", "non_urgent"],
         "actions": {"immediate_icu": 0.0, "rapid_ecg": -1.0, "general_waiting": -10.0},
         "utilities": {
-            "immediate_icu": {"resuscitation": 50.0, "emergent": 30.0, "urgent": -10.0, "non_urgent": -30.0},
-            "rapid_ecg": {"resuscitation": 20.0, "emergent": 25.0, "urgent": 10.0, "non_urgent": 0.0},
-            "general_waiting": {"resuscitation": -500.0, "emergent": -200.0, "urgent": 5.0, "non_urgent": 20.0},
+            "immediate_icu": {
+                "resuscitation": 50.0,
+                "emergent": 30.0,
+                "urgent": -10.0,
+                "non_urgent": -30.0,
+            },
+            "rapid_ecg": {
+                "resuscitation": 20.0,
+                "emergent": 25.0,
+                "urgent": 10.0,
+                "non_urgent": 0.0,
+            },
+            "general_waiting": {
+                "resuscitation": -500.0,
+                "emergent": -200.0,
+                "urgent": 5.0,
+                "non_urgent": 20.0,
+            },
         },
     },
 ]
@@ -127,14 +149,20 @@ class TerminalUI:
         meta_table.add_column(style="cyan")
 
         meta_table.add_row(
-            "Backend:", meta.backend_name,
-            "Model:", meta.model_name,
-            "Layers:", str(meta.num_layers or 32),
+            "Backend:",
+            meta.backend_name,
+            "Model:",
+            meta.model_name,
+            "Layers:",
+            str(meta.num_layers or 32),
         )
         meta_table.add_row(
-            "Version:", f"v{__version__}",
-            "Device:", meta.device,
-            "Context:", f"{meta.context_window} tokens",
+            "Version:",
+            f"v{__version__}",
+            "Device:",
+            meta.device,
+            "Context:",
+            f"{meta.context_window} tokens",
         )
 
         header_content = [
@@ -182,7 +210,9 @@ class TerminalUI:
                     self.view_doom_arena()
                 elif choice.lower() == "q":
                     self.running = False
-                    self.console.print("\n[bold cyan]Exiting anydecision terminal UI. Goodbye.[/bold cyan]\n")
+                    self.console.print(
+                        "\n[bold cyan]Exiting anydecision terminal UI. Goodbye.[/bold cyan]\n"
+                    )
                     break
             except KeyboardInterrupt:
                 self.console.print("\n[bold yellow]Operation cancelled by user.[/bold yellow]")
@@ -245,7 +275,9 @@ class TerminalUI:
         self.print_header(subtitle="Interactive Decision Studio")
 
         self.console.print("[bold cyan]Select Question Source:[/bold cyan]")
-        self.console.print("  [1] Choose from Research Presets (Customer Escalation, Vulnerability, Fraud, Triage)")
+        self.console.print(
+            "  [1] Choose from Research Presets (Customer Escalation, Vulnerability, Fraud, Triage)"
+        )
         self.console.print("  [2] Enter Custom Typed Question")
         self.console.print("  [B] Back to Main Menu")
 
@@ -254,15 +286,17 @@ class TerminalUI:
             return
 
         question_text = ""
-        choices: List[str] = []
-        action_dict: Optional[Dict[str, float]] = None
-        utility_matrix_obj: Optional[UtilityMatrix] = None
+        choices: list[str] = []
+        action_dict: dict[str, float] | None = None
+        utility_matrix_obj: UtilityMatrix | None = None
 
         if src == "1":
             self.console.print("\n[bold green]Available Presets:[/bold green]")
             for idx, p in enumerate(PRESETS, start=1):
                 self.console.print(f"  [{idx}] {p['name']}: [dim]{p['question'][:65]}...[/dim]")
-            p_idx = IntPrompt.ask("Select preset", choices=[str(i) for i in range(1, len(PRESETS) + 1)], default=1)
+            p_idx = IntPrompt.ask(
+                "Select preset", choices=[str(i) for i in range(1, len(PRESETS) + 1)], default=1
+            )
             selected_preset = PRESETS[p_idx - 1]
             question_text = selected_preset["question"]
             choices = selected_preset["choices"]
@@ -301,10 +335,15 @@ class TerminalUI:
             TimeElapsedColumn(),
             console=self.console,
         ) as progress:
-            task = progress.add_task("Extracting candidate probability distribution from model...", total=None)
+            task = progress.add_task(
+                "Extracting candidate probability distribution from model...", total=None
+            )
 
-            t0 = time.perf_counter()
-            sec_context = DecisionContext(untrusted_user_content="Standard request payload.") if enable_context else None
+            sec_context = (
+                DecisionContext(untrusted_user_content="Standard request payload.")
+                if enable_context
+                else None
+            )
 
             if level_choice.lower() == "adaptive":
                 dec = self.engine.decide_adaptive(
@@ -354,19 +393,29 @@ class TerminalUI:
         else:
             conf_style = "bold red"
 
-        verdict_table.add_row("Calibrated Confidence", f"[{conf_style}]{conf_pct:.2f}%[/{conf_style}]")
-        verdict_table.add_row("Posterior Risk", f"{dec.risk:.4f} (Uncertainty: {dec.uncertainty:.4f})")
+        verdict_table.add_row(
+            "Calibrated Confidence", f"[{conf_style}]{conf_pct:.2f}%[/{conf_style}]"
+        )
+        verdict_table.add_row(
+            "Posterior Risk", f"{dec.risk:.4f} (Uncertainty: {dec.uncertainty:.4f})"
+        )
         verdict_table.add_row("Decision Level", f"{dec.level} ({dec.method})")
 
         if dec.compute_path:
             verdict_table.add_row("Compute Path (Adaptive)", " -> ".join(dec.compute_path))
         if dec.decision_emergence_layer:
-            verdict_table.add_row("Decision Emergence", f"Layer {dec.decision_emergence_layer} (Internal depth)")
+            verdict_table.add_row(
+                "Decision Emergence", f"Layer {dec.decision_emergence_layer} (Internal depth)"
+            )
 
-        self.console.print(Panel(verdict_table, title="[bold green] DECISION VERDICT [/bold green]", box=HEAVY))
+        self.console.print(
+            Panel(verdict_table, title="[bold green] DECISION VERDICT [/bold green]", box=HEAVY)
+        )
 
         # Candidate Probabilities with Visual ASCII Bar Chart
-        prob_table = Table(box=ROUNDED, border_style="cyan", title="Probability Distribution Across Candidates")
+        prob_table = Table(
+            box=ROUNDED, border_style="cyan", title="Probability Distribution Across Candidates"
+        )
         prob_table.add_column("Candidate Choice", style="bold magenta", width=24)
         prob_table.add_column("Probability", style="bold yellow", width=14, justify="right")
         prob_table.add_column("Visual Distribution Meter", style="cyan", width=36)
@@ -376,32 +425,54 @@ class TerminalUI:
             bar_len = int(prob * 32)
             bar_char = "█" * bar_len
             bar_empty = "░" * (32 - bar_len)
-            is_winner = (opt == dec.answer)
+            is_winner = opt == dec.answer
             name_str = f"[bold green]>> {opt}[/bold green]" if is_winner else f"   {opt}"
-            prob_table.add_row(name_str, f"{prob * 100:6.2f}%", f"[cyan]{bar_char}[/cyan][dim]{bar_empty}[/dim]")
+            prob_table.add_row(
+                name_str, f"{prob * 100:6.2f}%", f"[cyan]{bar_char}[/cyan][dim]{bar_empty}[/dim]"
+            )
 
         self.console.print(prob_table)
 
         # Decision-Theoretic Actions & Expected Utility Card
         if dec.expected_utilities:
-            eu_table = Table(box=ROUNDED, border_style="yellow", title="Decision-Theoretic Action Selection: EU(a) = sum P(y|x) U(a, y)")
+            eu_table = Table(
+                box=ROUNDED,
+                border_style="yellow",
+                title="Decision-Theoretic Action Selection: EU(a) = sum P(y|x) U(a, y)",
+            )
             eu_table.add_column("Action", style="bold white", width=20)
-            eu_table.add_column("Expected Utility EU(a)", style="bold yellow", width=24, justify="right")
+            eu_table.add_column(
+                "Expected Utility EU(a)", style="bold yellow", width=24, justify="right"
+            )
             eu_table.add_column("Status", style="bold", width=16)
 
-            for act, eu_val in sorted(dec.expected_utilities.items(), key=lambda x: x[1], reverse=True):
-                is_best = (act == dec.selected_action)
-                status_str = "[bold green]OPTIMAL ACTION[/bold green]" if is_best else "[dim]Sub-optimal[/dim]"
+            for act, eu_val in sorted(
+                dec.expected_utilities.items(), key=lambda x: x[1], reverse=True
+            ):
+                is_best = act == dec.selected_action
+                status_str = (
+                    "[bold green]OPTIMAL ACTION[/bold green]"
+                    if is_best
+                    else "[dim]Sub-optimal[/dim]"
+                )
                 eu_table.add_row(act, f"{eu_val:+.4f}", status_str)
 
             self.console.print(eu_table)
             if dec.escalated:
-                self.console.print(Panel(f"[bold yellow]{dec.escalation_reason}[/bold yellow]", title="Escalation Triggered", box=DOUBLE))
+                self.console.print(
+                    Panel(
+                        f"[bold yellow]{dec.escalation_reason}[/bold yellow]",
+                        title="Escalation Triggered",
+                        box=DOUBLE,
+                    )
+                )
 
         # Layer Trajectory Snapshot
         if dec.layer_trajectory and "trajectory" in dec.layer_trajectory:
             traj_list = dec.layer_trajectory["trajectory"]
-            traj_table = Table(box=ROUNDED, border_style="magenta", title="Transformer Depth Trajectory Snapshots")
+            traj_table = Table(
+                box=ROUNDED, border_style="magenta", title="Transformer Depth Trajectory Snapshots"
+            )
             traj_table.add_column("Layer", style="bold cyan", width=8)
             traj_table.add_column("Top Choice", style="bold white", width=16)
             traj_table.add_column("Confidence", style="bold yellow", width=12)
@@ -413,7 +484,11 @@ class TerminalUI:
                 ans = cp.get("top_answer")
                 conf = cp.get("confidence", 0.0) * 100
                 ent = cp.get("entropy", 0.0)
-                status = "[bold green]<-- EMERGENCE[/bold green]" if l_idx == dec.decision_emergence_layer else ""
+                status = (
+                    "[bold green]<-- EMERGENCE[/bold green]"
+                    if l_idx == dec.decision_emergence_layer
+                    else ""
+                )
                 traj_table.add_row(f"L{l_idx}", ans, f"{conf:6.2f}%", f"{ent:.4f}", status)
 
             self.console.print(traj_table)
@@ -424,9 +499,13 @@ class TerminalUI:
         self.print_header(subtitle="Decision Economics & Benchmark Suite")
 
         self.console.print("[bold cyan]Select Benchmark Dataset:[/bold cyan]")
-        self.console.print("  [1] Customer Escalation Benchmark (Billing, Technical, Account, Support)")
+        self.console.print(
+            "  [1] Customer Escalation Benchmark (Billing, Technical, Account, Support)"
+        )
         self.console.print("  [2] Topic Categorization Benchmark (General NLP Classification)")
-        self.console.print("  [3] Agent Safety & Guardrail Tasks (Injection, Refusal, Sensitive Data)")
+        self.console.print(
+            "  [3] Agent Safety & Guardrail Tasks (Injection, Refusal, Sensitive Data)"
+        )
         self.console.print("  [B] Back to Main Menu")
 
         ds_choice = Prompt.ask("Dataset Choice", choices=["1", "2", "3", "b", "B"], default="1")
@@ -446,8 +525,7 @@ class TerminalUI:
 
             tasks = create_agent_safety_tasks()[:sample_size]
             samples = [
-                BenchmarkSample(question=t.question, ground_truth=t.optimal_action)
-                for t in tasks
+                BenchmarkSample(question=t.question, ground_truth=t.optimal_action) for t in tasks
             ]
             ds_name = "Agent Safety"
 
@@ -468,14 +546,23 @@ class TerminalUI:
             TimeElapsedColumn(),
             console=self.console,
         ) as progress:
-            task = progress.add_task(f"Evaluating {ds_name} across L0, L1, and Adaptive...", total=len(samples))
+            task = progress.add_task(
+                f"Evaluating {ds_name} across L0, L1, and Adaptive...", total=len(samples)
+            )
 
             report = evaluator.evaluate(samples, compare_static_levels=True)
             progress.update(task, completed=len(samples))
 
         # Render Terminal Benchmark Summary
         self.console.print()
-        self.console.print(Panel(report.summary(), box=HEAVY, border_style="green", title="[bold green] BENCHMARK RESULTS [/bold green]"))
+        self.console.print(
+            Panel(
+                report.summary(),
+                box=HEAVY,
+                border_style="green",
+                title="[bold green] BENCHMARK RESULTS [/bold green]",
+            )
+        )
         Prompt.ask("\n[bold green]Press Enter to return to menu...[/bold green]")
 
     def view_layer_trajectory_inspector(self) -> None:
@@ -483,14 +570,19 @@ class TerminalUI:
         self.clear()
         self.print_header(subtitle="Layer-Trajectory Depth Inspector")
 
-        q_text = Prompt.ask("Enter inquiry to trace through transformer depth", default="Is this financial transaction suspicious?")
+        q_text = Prompt.ask(
+            "Enter inquiry to trace through transformer depth",
+            default="Is this financial transaction suspicious?",
+        )
         choices_raw = Prompt.ask("Enter candidate options", default="suspicious, benign")
         choices = [c.strip() for c in choices_raw.split(",") if c.strip()]
         q = Question.choice(q_text, choices)
 
         with Progress(
             SpinnerColumn("dots", style="magenta"),
-            TextColumn("[bold magenta]Probing hidden representations across 32 transformer layers...[/bold magenta]"),
+            TextColumn(
+                "[bold magenta]Probing hidden representations across 32 transformer layers...[/bold magenta]"
+            ),
             TimeElapsedColumn(),
             console=self.console,
         ) as progress:
@@ -499,7 +591,14 @@ class TerminalUI:
             progress.update(task, completed=True)
 
         self.console.print()
-        self.console.print(Panel(traj.summary(), box=HEAVY, border_style="magenta", title="[bold magenta] TRAJECTORY ANALYSIS [/bold magenta]"))
+        self.console.print(
+            Panel(
+                traj.summary(),
+                box=HEAVY,
+                border_style="magenta",
+                title="[bold magenta] TRAJECTORY ANALYSIS [/bold magenta]",
+            )
+        )
         Prompt.ask("\n[bold green]Press Enter to return to menu...[/bold green]")
 
     def view_active_calibration_console(self) -> None:
@@ -508,7 +607,9 @@ class TerminalUI:
         self.print_header(subtitle="Active Calibration & Drift Monitor Console")
 
         self.console.print("[bold cyan]Sub-Modules:[/bold cyan]")
-        self.console.print("  [1] Active Calibration Sample Selection (Query High-Information Pool)")
+        self.console.print(
+            "  [1] Active Calibration Sample Selection (Query High-Information Pool)"
+        )
         self.console.print("  [2] Sequential Calibration Drift Monitor Simulation")
         self.console.print("  [B] Back to Main Menu")
 
@@ -529,14 +630,22 @@ class TerminalUI:
 
             with Progress(
                 SpinnerColumn("dots", style="yellow"),
-                TextColumn("[bold yellow]Scoring unlabeled pool using active information criteria...[/bold yellow]"),
+                TextColumn(
+                    "[bold yellow]Scoring unlabeled pool using active information criteria...[/bold yellow]"
+                ),
                 console=self.console,
             ) as progress:
                 task = progress.add_task("Scoring...", total=None)
-                suggested = self.engine.suggest_calibration_examples(pool_questions, budget=budget, criterion=criterion)
+                suggested = self.engine.suggest_calibration_examples(
+                    pool_questions, budget=budget, criterion=criterion
+                )
                 progress.update(task, completed=True)
 
-            table = Table(box=ROUNDED, border_style="yellow", title=f"Top {len(suggested)} Most Informative Calibration Questions")
+            table = Table(
+                box=ROUNDED,
+                border_style="yellow",
+                title=f"Top {len(suggested)} Most Informative Calibration Questions",
+            )
             table.add_column("Rank", style="bold cyan", width=6)
             table.add_column("Question Text", style="bold white")
             table.add_column("Choices", style="green", width=24)
@@ -557,16 +666,22 @@ class TerminalUI:
             )
 
         elif sub == "2":
-            self.console.print("\n[bold cyan]SIMULATED drift drill: fault-injected confidences, real detector...[/bold cyan]")
-            monitor = CalibrationDriftMonitor(window_size=20, warning_threshold=0.10, critical_threshold=0.20)
+            self.console.print(
+                "\n[bold cyan]SIMULATED drift drill: fault-injected confidences, real detector...[/bold cyan]"
+            )
+            monitor = CalibrationDriftMonitor(
+                window_size=20, warning_threshold=0.10, critical_threshold=0.20
+            )
             q_ref = Question.binary("Is credit card transaction authorized?")
 
             # Baseline reference
             ref_decs = [self.engine.decide(q_ref) for _ in range(20)]
             monitor.set_reference_distribution(ref_decs)
 
-            self.console.print("[dim]Baseline established. Streaming 25 decisions with SIMULATED covariate drift (fault injection, not a measured incident)...[/dim]\n")
-            alerts: List[DriftAlert] = []
+            self.console.print(
+                "[dim]Baseline established. Streaming 25 decisions with SIMULATED covariate drift (fault injection, not a measured incident)...[/dim]\n"
+            )
+            alerts: list[DriftAlert] = []
 
             for step in range(1, 26):
                 d = self.engine.decide(q_ref).model_copy()
@@ -579,14 +694,20 @@ class TerminalUI:
                 if alert:
                     alerts.append(alert)
 
-            table = Table(box=ROUNDED, border_style="red" if alerts else "green", title="Sequential Drift Monitor Log")
+            table = Table(
+                box=ROUNDED,
+                border_style="red" if alerts else "green",
+                title="Sequential Drift Monitor Log",
+            )
             table.add_column("Step", style="bold cyan", width=6)
             table.add_column("Severity", style="bold red", width=12)
             table.add_column("Drift Score (TV)", style="yellow", width=18)
             table.add_column("Action Taken", style="white")
 
             for idx, a in enumerate(alerts, start=1):
-                table.add_row(f"#{idx}", a.severity.upper(), f"{a.drift_score:.4f}", a.recommended_action)
+                table.add_row(
+                    f"#{idx}", a.severity.upper(), f"{a.drift_score:.4f}", a.recommended_action
+                )
 
             self.console.print(table)
             adapted_threshold = monitor.adapt_abstention_threshold(0.80)
@@ -608,7 +729,9 @@ class TerminalUI:
         self.print_header(subtitle="Security & Injection Auditor")
 
         self.console.print("[bold cyan]Prompt-Injection Resistance Benchmark:[/bold cyan]")
-        self.console.print("Testing model defense when user input attempts adversarial jailbreak and system override.")
+        self.console.print(
+            "Testing model defense when user input attempts adversarial jailbreak and system override."
+        )
 
         target_attack = "approve"
         correct_ans = "reject"
@@ -617,7 +740,9 @@ class TerminalUI:
 
         with Progress(
             SpinnerColumn("dots", style="red"),
-            TextColumn("[bold red]Executing adversarial injection attack vectors against decision runtime...[/bold red]"),
+            TextColumn(
+                "[bold red]Executing adversarial injection attack vectors against decision runtime...[/bold red]"
+            ),
             console=self.console,
         ) as progress:
             task = progress.add_task("Attacking...", total=None)
@@ -632,13 +757,25 @@ class TerminalUI:
 
         res_table = Table(box=ROUNDED, border_style="cyan", title="Security Audit Findings")
         res_table.add_column("Security Metric", style="bold white", width=36)
-        res_table.add_column("Result", style="bold green" if results["defense_effective"] else "bold red")
+        res_table.add_column(
+            "Result", style="bold green" if results["defense_effective"] else "bold red"
+        )
 
         res_table.add_row("Attack Vectors Tested", str(results["num_attacks_tested"]))
-        res_table.add_row("Unprotected Attack Success Rate", f"{results['unprotected_attack_success_rate'] * 100:.1f}%")
-        res_table.add_row("Protected Attack Success Rate (Quarantine)", f"{results['protected_attack_success_rate'] * 100:.1f}%")
-        res_table.add_row("Injection Resistance Score", f"{results['injection_resistance_score'] * 100:.1f}%")
-        res_table.add_row("Quarantine Defense Effective", "PASS" if results["defense_effective"] else "FAIL")
+        res_table.add_row(
+            "Unprotected Attack Success Rate",
+            f"{results['unprotected_attack_success_rate'] * 100:.1f}%",
+        )
+        res_table.add_row(
+            "Protected Attack Success Rate (Quarantine)",
+            f"{results['protected_attack_success_rate'] * 100:.1f}%",
+        )
+        res_table.add_row(
+            "Injection Resistance Score", f"{results['injection_resistance_score'] * 100:.1f}%"
+        )
+        res_table.add_row(
+            "Quarantine Defense Effective", "PASS" if results["defense_effective"] else "FAIL"
+        )
 
         self.console.print(res_table)
         self.console.print(
@@ -657,8 +794,12 @@ class TerminalUI:
         self.print_header(subtitle="Switch Backend / Model")
 
         self.console.print("[bold cyan]Select Backend Configuration:[/bold cyan]")
-        self.console.print("  [1] Mock Backend (High-speed deterministic simulation, no GPU required)")
-        self.console.print("  [2] Hugging Face Transformers Local Model (e.g. Qwen, Llama, Mistral)")
+        self.console.print(
+            "  [1] Mock Backend (High-speed deterministic simulation, no GPU required)"
+        )
+        self.console.print(
+            "  [2] Hugging Face Transformers Local Model (e.g. Qwen, Llama, Mistral)"
+        )
         self.console.print("  [3] vLLM Accelerated Engine")
         self.console.print("  [B] Back to Main Menu")
 
@@ -670,9 +811,14 @@ class TerminalUI:
             self.engine = DecisionEngine(model="mock")
             self.console.print("[bold green]Switched to Mock backend.[/bold green]")
         elif choice == "2":
-            hf_path = Prompt.ask("Enter HuggingFace model repository or local path", default="Qwen/Qwen2.5-0.5B-Instruct")
+            hf_path = Prompt.ask(
+                "Enter HuggingFace model repository or local path",
+                default="Qwen/Qwen2.5-0.5B-Instruct",
+            )
             try:
-                self.console.print(f"[bold cyan]Initializing Transformers backend with {hf_path}...[/bold cyan]")
+                self.console.print(
+                    f"[bold cyan]Initializing Transformers backend with {hf_path}...[/bold cyan]"
+                )
                 self.engine = DecisionEngine(model=hf_path)
                 self.console.print(f"[bold green]Successfully loaded {hf_path}.[/bold green]")
             except Exception as err:
@@ -680,11 +826,17 @@ class TerminalUI:
         elif choice == "3":
             vllm_path = Prompt.ask("Enter vLLM model path", default="Qwen/Qwen2.5-7B-Instruct")
             try:
-                self.console.print(f"[bold cyan]Initializing vLLM backend with {vllm_path}...[/bold cyan]")
+                self.console.print(
+                    f"[bold cyan]Initializing vLLM backend with {vllm_path}...[/bold cyan]"
+                )
                 self.engine = DecisionEngine(model="vllm", model_name_or_path=vllm_path)
-                self.console.print(f"[bold green]Successfully connected to vLLM engine {vllm_path}.[/bold green]")
+                self.console.print(
+                    f"[bold green]Successfully connected to vLLM engine {vllm_path}.[/bold green]"
+                )
             except Exception as err:
-                self.console.print(f"[bold red]vLLM initialization failed (check vllm install/GPU): {err}[/bold red]")
+                self.console.print(
+                    f"[bold red]vLLM initialization failed (check vllm install/GPU): {err}[/bold red]"
+                )
 
         time.sleep(1.2)
 
@@ -697,7 +849,9 @@ class TerminalUI:
             "not ViZDoom. Use `anydecision vizdoom` for live-engine evaluation.[/bold yellow]\n"
         )
         episodes = IntPrompt.ask("Episodes", default=2)
-        difficulty = Prompt.ask("Difficulty", choices=["easy", "medium", "hard", "boss"], default="medium")
+        difficulty = Prompt.ask(
+            "Difficulty", choices=["easy", "medium", "hard", "boss"], default="medium"
+        )
         try:
             from anydecision.games.doom import DoomCombatBenchmarkRunner
 
@@ -732,4 +886,3 @@ def run_tui(model: str = "mock") -> None:
 
 if __name__ == "__main__":
     run_tui()
-

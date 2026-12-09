@@ -17,14 +17,16 @@ Distinguishes formal certified guarantees from heuristic empirical estimates usi
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+
 import numpy as np
 from pydantic import BaseModel, Field
 
 
 class GuaranteeType(str, Enum):
     """Rigorous classification of selective prediction risk guarantees."""
+
     FORMAL_CONFORMAL = "formal_conformal"
     HIGH_CONFIDENCE_EMPIRICAL = "high_confidence_empirical"
     HEURISTIC = "heuristic"
@@ -33,10 +35,11 @@ class GuaranteeType(str, Enum):
 
 class SelectiveConformalResult(BaseModel):
     """Output bundle for a selective conformal prediction evaluation."""
+
     selected: bool = Field(
         description="True if the sample passes the certified threshold and is safe to execute."
     )
-    prediction_set: List[str] = Field(
+    prediction_set: list[str] = Field(
         description="Certified candidate prediction set covering the ground truth."
     )
     risk_guarantee: float = Field(
@@ -44,14 +47,14 @@ class SelectiveConformalResult(BaseModel):
     )
     guarantee_type: str = Field(
         default=GuaranteeType.UNAVAILABLE.value,
-        description="Rigorous guarantee tier: formal_conformal, high_confidence_empirical, heuristic, unavailable."
+        description="Rigorous guarantee tier: formal_conformal, high_confidence_empirical, heuristic, unavailable.",
     )
     selection_threshold: float = Field(
         description="Confidence threshold tau calibrated to satisfy the risk limit."
     )
-    empirical_coverage: Optional[float] = Field(
+    empirical_coverage: float | None = Field(
         default=None,
-        description="Estimated population coverage rate under current selection policy."
+        description="Estimated population coverage rate under current selection policy.",
     )
 
 
@@ -81,9 +84,9 @@ class SelectiveConformalPredictor:
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        candidate_keys: Optional[Sequence[str]] = None,
-        risk_limit: Optional[float] = None,
-        min_coverage: Optional[float] = None,
+        candidate_keys: Sequence[str] | None = None,
+        risk_limit: float | None = None,
+        min_coverage: float | None = None,
     ) -> SelectiveConformalPredictor:
         """Calibrate selection threshold tau and set threshold lambda using split conformal risk control.
 
@@ -114,10 +117,12 @@ class SelectiveConformalPredictor:
 
         num_classes = probs.shape[1] if probs.ndim == 2 else 0
         if num_classes < 2:
-            raise ValueError(f"Calibration probabilities must have at least 2 classes, got shape {probs.shape}.")
+            raise ValueError(
+                f"Calibration probabilities must have at least 2 classes, got shape {probs.shape}."
+            )
 
-        if any(int(l) < 0 or int(l) >= num_classes for l in lbls):
-            invalid_indices = [int(l) for l in lbls if int(l) < 0 or int(l) >= num_classes]
+        if any(int(lbl) < 0 or int(lbl) >= num_classes for lbl in lbls):
+            invalid_indices = [int(lbl) for lbl in lbls if int(lbl) < 0 or int(lbl) >= num_classes]
             raise ValueError(
                 f"Labels contain invalid class indices outside [0, {num_classes - 1}]: {invalid_indices[:5]}..."
             )
@@ -233,7 +238,9 @@ class SelectiveConformalPredictor:
                 r_emp = float(np.mean(loss[sel])) if n_sel > 0 else 0.0
 
                 # Bonferroni-adjusted Hoeffding bound: delta / M
-                slack_bonf = float(np.sqrt(np.log(float(m_candidates) / self.delta) / (2.0 * max(1, n_sel))))
+                slack_bonf = float(
+                    np.sqrt(np.log(float(m_candidates) / self.delta) / (2.0 * max(1, n_sel)))
+                )
                 bound_bonf = min(1.0, r_emp + slack_bonf)
 
                 if bound_bonf <= self.risk_limit:
@@ -263,8 +270,8 @@ class SelectiveConformalPredictor:
 
     def predict(
         self,
-        probabilities: Dict[str, float],
-        risk_limit: Optional[float] = None,
+        probabilities: dict[str, float],
+        risk_limit: float | None = None,
     ) -> SelectiveConformalResult:
         """Evaluate selective prediction and form certified prediction set."""
         keys = list(probabilities.keys())

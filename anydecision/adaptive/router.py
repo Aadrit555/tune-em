@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any, List, Optional
+from typing import TYPE_CHECKING, Any
+
 from pydantic import BaseModel, Field
 
 from anydecision.core.decision import Decision
@@ -17,39 +18,38 @@ if TYPE_CHECKING:
 
 class AdaptiveComputeConfig(BaseModel):
     """Configuration governing adaptive compute and early-exit thresholds."""
+
     early_exit_l0_confidence: float = Field(
         default=0.90,
-        description="Confidence threshold on L0 to exit immediately without running permutations."
+        description="Confidence threshold on L0 to exit immediately without running permutations.",
     )
     early_exit_l1_confidence: float = Field(
         default=0.80,
-        description="Confidence threshold on L1 to exit without requiring L2 recalibration."
+        description="Confidence threshold on L1 to exit without requiring L2 recalibration.",
     )
     max_l0_entropy: float = Field(
-        default=0.45,
-        description="Maximum Shannon entropy on L0 to permit early exit."
+        default=0.45, description="Maximum Shannon entropy on L0 to permit early exit."
     )
     min_l1_template_agreement: float = Field(
-        default=0.75,
-        description="Minimum agreement across templates on L1 to permit early exit."
+        default=0.75, description="Minimum agreement across templates on L1 to permit early exit."
     )
-    max_latency_ms: Optional[float] = Field(
-        default=None,
-        description="Maximum permissible latency budget."
+    max_latency_ms: float | None = Field(
+        default=None, description="Maximum permissible latency budget."
     )
     max_backend_calls: int = Field(
-        default=12,
-        description="Maximum total model forward passes allowed before early stopping."
+        default=12, description="Maximum total model forward passes allowed before early stopping."
     )
 
 
 class AdaptiveComputeRouter:
     """Dynamically routes decisions through L0 -> L1 -> L2 -> Abstain based on confidence."""
 
-    def __init__(self, config: Optional[AdaptiveComputeConfig] = None) -> None:
+    def __init__(self, config: AdaptiveComputeConfig | None = None) -> None:
         self.config = config or AdaptiveComputeConfig()
 
-    def _measure_prompt_tokens(self, engine: DecisionEngine, question: Question) -> tuple[int, bool]:
+    def _measure_prompt_tokens(
+        self, engine: DecisionEngine, question: Question
+    ) -> tuple[int, bool]:
         """Exact tokenizer count when the backend provides one, else labeled estimate."""
         try:
             n = int(engine.backend.count_tokens(question.text))
@@ -59,7 +59,9 @@ class AdaptiveComputeRouter:
         exact = bool(getattr(engine.backend, "token_counts_exact", False))
         return n, (not exact)
 
-    def _predict_calls(self, engine: DecisionEngine, level: DecisionLevel, question: Question) -> int:
+    def _predict_calls(
+        self, engine: DecisionEngine, level: DecisionLevel, question: Question
+    ) -> int:
         """Predict forward passes for a stage without executing it (budget pre-check)."""
         try:
             if level == DecisionLevel.L0:
@@ -76,7 +78,7 @@ class AdaptiveComputeRouter:
         self,
         engine: DecisionEngine,
         question: Question,
-        policy: Optional[DecisionPolicy] = None,
+        policy: DecisionPolicy | None = None,
         **kwargs: Any,
     ) -> Decision:
         """Execute decision using minimal compute necessary to satisfy confidence requirements.
@@ -89,7 +91,7 @@ class AdaptiveComputeRouter:
         """
         start_time = time.perf_counter()
         active_policy = policy or engine.policy
-        compute_path: List[str] = []
+        compute_path: list[str] = []
         total_backend_calls = 0
         total_tokens = 0
 
@@ -112,7 +114,10 @@ class AdaptiveComputeRouter:
             )
 
         # Step 1: L0 (single pass; always within budget unless max < 1)
-        if total_backend_calls + self._predict_calls(engine, DecisionLevel.L0, question) > self.config.max_backend_calls:
+        if (
+            total_backend_calls + self._predict_calls(engine, DecisionLevel.L0, question)
+            > self.config.max_backend_calls
+        ):
             raise ValueError(
                 f"max_backend_calls={self.config.max_backend_calls} is too small to run even L0."
             )
@@ -141,7 +146,10 @@ class AdaptiveComputeRouter:
             return finalize(dec_l0, "budget_exhausted")
 
         # Step 2: L1 (predicted-budget pre-check: never start if it would exceed)
-        if total_backend_calls + self._predict_calls(engine, DecisionLevel.L1, question) > self.config.max_backend_calls:
+        if (
+            total_backend_calls + self._predict_calls(engine, DecisionLevel.L1, question)
+            > self.config.max_backend_calls
+        ):
             return finalize(dec_l0, "budget_exhausted")
         dec_l1 = engine.decide(
             question=question,
@@ -171,7 +179,10 @@ class AdaptiveComputeRouter:
             return finalize(dec_l1, "budget_exhausted")
 
         # Step 3: L2 (predicted-budget pre-check)
-        if total_backend_calls + self._predict_calls(engine, DecisionLevel.L2, question) > self.config.max_backend_calls:
+        if (
+            total_backend_calls + self._predict_calls(engine, DecisionLevel.L2, question)
+            > self.config.max_backend_calls
+        ):
             return finalize(dec_l1, "budget_exhausted")
         dec_l2 = engine.decide(
             question=question,
@@ -189,7 +200,7 @@ class AdaptiveComputeRouter:
     def _finalize_adaptive_decision(
         self,
         decision: Decision,
-        compute_path: List[str],
+        compute_path: list[str],
         backend_calls: int,
         tokens: int,
         tokens_estimated: bool,

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 
 from anydecision.calibration.base import BaseCalibrator
-from anydecision.scoring.normalization import softmax
 
 
 class PlattScaling(BaseCalibrator):
@@ -15,14 +15,14 @@ class PlattScaling(BaseCalibrator):
 
     def __init__(self, c_reg: float = 1.0) -> None:
         self.c_reg = c_reg
-        self.classifier: Optional[LogisticRegression] = None
+        self.classifier: LogisticRegression | None = None
         self.fitted = False
 
     def fit(
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[List[str]] = None,
+        option_keys: list[str] | None = None,
     ) -> PlattScaling:
         probs = np.asarray(probabilities, dtype=np.float64)
         lbls = np.asarray(labels, dtype=np.int64)
@@ -54,7 +54,7 @@ class PlattScaling(BaseCalibrator):
 
         return calibrated_probs.squeeze(0) if is_1d else calibrated_probs
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "platt_scaling",
             "c_reg": self.c_reg,
@@ -65,7 +65,7 @@ class PlattScaling(BaseCalibrator):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> PlattScaling:
+    def from_dict(cls, data: dict[str, Any]) -> PlattScaling:
         inst = cls(c_reg=data.get("c_reg", 1.0))
         if data.get("fitted") and data.get("coef"):
             clf = LogisticRegression()

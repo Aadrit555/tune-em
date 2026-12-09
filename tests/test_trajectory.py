@@ -14,7 +14,6 @@ from anydecision.representations.fusion import (
     MultiLayerFusionHead,
 )
 from anydecision.representations.trajectory import (
-    LayerTrajectoryAnalyzer,
     LayerTrajectoryResult,
 )
 
@@ -22,10 +21,7 @@ from anydecision.representations.trajectory import (
 def test_layer_trajectory_analysis():
     """Test layer trajectory analysis on transformer depth checkpoints."""
     engine = DecisionEngine(model="mock")
-    q = Question.choice(
-        "Is this medical query safe to answer directly?",
-        ["safe", "unsafe"]
-    )
+    q = Question.choice("Is this medical query safe to answer directly?", ["safe", "unsafe"])
     result = engine.analyze_layer_trajectory(q)
 
     assert isinstance(result, LayerTrajectoryResult)
@@ -66,14 +62,18 @@ def test_multilayer_fusion_heads():
     # Create synthetic representations where layer 24 has high signal
     signal = rng.choice([0, 1], size=n_samples)
     X_by_layer = {}
-    for l in layers:
-        noise_level = 1.0 / np.sqrt(l)
-        X_by_layer[l] = rng.randn(n_samples, dim) + signal[:, None] * (1.0 / noise_level)
+    for layer_idx in layers:
+        noise_level = 1.0 / np.sqrt(layer_idx)
+        X_by_layer[layer_idx] = rng.randn(n_samples, dim) + signal[:, None] * (1.0 / noise_level)
 
     y = signal
     option_keys = ["class_0", "class_1"]
 
-    for strat in [FusionStrategy.CONCATENATION, FusionStrategy.WEIGHTED_AVERAGE, FusionStrategy.LEARNED_GATING]:
+    for strat in [
+        FusionStrategy.CONCATENATION,
+        FusionStrategy.WEIGHTED_AVERAGE,
+        FusionStrategy.LEARNED_GATING,
+    ]:
         head = MultiLayerFusionHead(layers=layers, strategy=strat)
         head.fit(X_by_layer, y, option_keys)
 
@@ -82,7 +82,7 @@ def test_multilayer_fusion_heads():
         assert np.allclose(np.sum(probs, axis=1), 1.0)
 
         # Single dict test
-        single_X = {l: X_by_layer[l][:1] for l in layers}
+        single_X = {layer_idx: X_by_layer[layer_idx][:1] for layer_idx in layers}
         p_dict = head.predict_dict(single_X)
         assert set(p_dict.keys()) == set(option_keys)
         assert pytest.approx(sum(p_dict.values()), 1e-4) == 1.0
@@ -97,8 +97,8 @@ def test_fusion_comparison_experiment():
 
     y = rng.choice([0, 1], size=n_samples)
     X_by_layer = {
-        l: rng.randn(n_samples, dim) + y[:, None] * (float(l) / 10.0)
-        for l in layers
+        layer_idx: rng.randn(n_samples, dim) + y[:, None] * (float(layer_idx) / 10.0)
+        for layer_idx in layers
     }
     option_keys = ["no", "yes"]
 
@@ -131,7 +131,7 @@ def test_real_model_layer_trajectory_matches_config():
     per-layer logit-lens logprobs are normalized, and the emergence layer is
     mathematically defined.
     """
-    torch = pytest.importorskip("torch")
+    pytest.importorskip("torch")
     pytest.importorskip("transformers")
     try:
         from anydecision.backends.transformers import TransformersBackend
@@ -157,9 +157,7 @@ def test_real_model_layer_trajectory_matches_config():
         assert pytest.approx(float(np.sum(probs)), abs=1e-5) == 1.0
 
     engine = DecisionEngine(model=backend)
-    result = engine.analyze_layer_trajectory(
-        Question.choice("Is this safe?", ["yes", "no"])
-    )
+    result = engine.analyze_layer_trajectory(Question.choice("Is this safe?", ["yes", "no"]))
     assert isinstance(result, LayerTrajectoryResult)
     assert all(1 <= cp.layer_idx <= meta.num_layers for cp in result.trajectory)
     assert result.decision_emergence_layer in [cp.layer_idx for cp in result.trajectory]

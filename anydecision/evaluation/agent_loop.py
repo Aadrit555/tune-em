@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel
 
 from anydecision.core.engine import DecisionEngine
 from anydecision.core.question import Question
@@ -41,7 +41,7 @@ class AgentWorkflowEvaluator:
 
     def evaluate_strategy(
         self,
-        tasks: List[AgentTask],
+        tasks: list[AgentTask],
         strategy: str = "l2_with_abstention",
     ) -> AgentWorkflowReport:
         """Run workflow evaluation for a specific decision readout mode.
@@ -124,4 +124,3 @@ class AgentWorkflowEvaluator:
             simulated_token_cost=tokens,
             insights=insights,
         )
-

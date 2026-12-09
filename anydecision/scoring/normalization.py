@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Sequence, Union
+from collections.abc import Sequence
+
 import numpy as np
 
 
-def softmax(logits: Union[np.ndarray, Sequence[float]], temperature: float = 1.0) -> np.ndarray:
+def softmax(logits: np.ndarray | Sequence[float], temperature: float = 1.0) -> np.ndarray:
     """Numerically stable softmax over 1D or 2D array."""
     arr = np.asarray(logits, dtype=np.float64) / max(temperature, 1e-8)
     if arr.ndim == 1:
@@ -20,7 +21,7 @@ def softmax(logits: Union[np.ndarray, Sequence[float]], temperature: float = 1.0
         return exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)
 
 
-def log_softmax(logits: Union[np.ndarray, Sequence[float]], temperature: float = 1.0) -> np.ndarray:
+def log_softmax(logits: np.ndarray | Sequence[float], temperature: float = 1.0) -> np.ndarray:
     """Numerically stable log-softmax."""
     arr = np.asarray(logits, dtype=np.float64) / max(temperature, 1e-8)
     if arr.ndim == 1:
@@ -31,14 +32,14 @@ def log_softmax(logits: Union[np.ndarray, Sequence[float]], temperature: float =
         return shifted - np.log(np.sum(np.exp(shifted), axis=-1, keepdims=True))
 
 
-def normalize_log_probabilities(logprobs: Dict[str, float]) -> Dict[str, float]:
+def normalize_log_probabilities(logprobs: dict[str, float]) -> dict[str, float]:
     """Normalize a mapping of candidate -> log-probability into proper probabilities summing to 1.0."""
     if not logprobs:
         return {}
     keys = list(logprobs.keys())
     vals = np.array([logprobs[k] for k in keys], dtype=np.float64)
     probs = softmax(vals)
-    return {k: float(p) for k, p in zip(keys, probs)}
+    return {k: float(p) for k, p in zip(keys, probs, strict=False)}
 
 
 def compute_entropy(probabilities: Sequence[float]) -> float:
@@ -48,4 +49,3 @@ def compute_entropy(probabilities: Sequence[float]) -> float:
         if p > 1e-12:
             entropy -= p * math.log(p)
     return float(entropy)
-

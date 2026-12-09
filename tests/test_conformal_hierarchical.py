@@ -51,7 +51,11 @@ def test_selective_conformal_predictor():
     assert isinstance(confident_res, SelectiveConformalResult)
     assert confident_res.selected is True
     assert "yes" in confident_res.prediction_set
-    assert confident_res.guarantee_type in ["formal_conformal", "high_confidence_empirical", "heuristic"]
+    assert confident_res.guarantee_type in [
+        "formal_conformal",
+        "high_confidence_empirical",
+        "heuristic",
+    ]
 
     # Ambiguous test
     ambiguous_res = scp.predict({"no": 0.51, "yes": 0.49})
@@ -187,10 +191,19 @@ def test_estimate_label_savings_requires_curve_evidence():
 
     def _rep(budget: int, ece: float, which: str) -> ActiveCalibrationReport:
         base = dict(
-            dataset_name="d", pool_size=100, budget=budget, test_size=50,
-            random_accuracy=0.5, active_accuracy=0.5, random_nll=1.0, active_nll=1.0,
-            random_brier=0.25, active_brier=0.25, random_selective_risk=0.5,
-            active_selective_risk=0.5, relative_ece_change_pct=0.0,
+            dataset_name="d",
+            pool_size=100,
+            budget=budget,
+            test_size=50,
+            random_accuracy=0.5,
+            active_accuracy=0.5,
+            random_nll=1.0,
+            active_nll=1.0,
+            random_brier=0.25,
+            active_brier=0.25,
+            random_selective_risk=0.5,
+            active_selective_risk=0.5,
+            relative_ece_change_pct=0.0,
             selected_sample_ids=[],
         )
         if which == "random":
@@ -219,7 +232,12 @@ def test_engine_selective_conformal_risk_control():
     decision = engine.decide(q, risk_limit=0.05, coverage_target=0.75)
 
     assert decision.risk_guarantee is not None
-    assert decision.guarantee_type in ["formal_conformal", "high_confidence_empirical", "heuristic", "unavailable"]
+    assert decision.guarantee_type in [
+        "formal_conformal",
+        "high_confidence_empirical",
+        "heuristic",
+        "unavailable",
+    ]
     assert decision.selected in [True, False]
     assert decision.prediction_set is not None
     assert len(decision.prediction_set) >= 1
@@ -252,12 +270,16 @@ def test_hierarchical_calibrator_empirical_bayes_shrinkage():
     assert t_global == global_t
 
     # 2. Evaluate fallback to group for unknown question in "finance"
-    t_group, diag_group = hier_cal.resolve_effective_temperature(group_id="finance", question_id="q_unknown")
+    t_group, diag_group = hier_cal.resolve_effective_temperature(
+        group_id="finance", question_id="q_unknown"
+    )
     assert diag_group.resolution_level == "group_shrunk"
     assert t_group == group_t
 
     # 3. Evaluate shrinkage for sparse local question in "finance"
-    t_local, diag_local = hier_cal.resolve_effective_temperature(group_id="finance", question_id="q_rare_fraud")
+    t_local, diag_local = hier_cal.resolve_effective_temperature(
+        group_id="finance", question_id="q_rare_fraud"
+    )
     assert diag_local.resolution_level == "local_shrunk"
     expected_lambda = 5.0 / (5.0 + 12.0)
     assert pytest.approx(diag_local.shrinkage_weight_lambda, 1e-4) == expected_lambda
@@ -265,7 +287,9 @@ def test_hierarchical_calibrator_empirical_bayes_shrinkage():
     assert min(0.60, group_t) <= t_local <= max(0.60, group_t)
 
     # Test calibrate_dict
-    calibrated = hier_cal.calibrate_dict({"no": 0.20, "yes": 0.80}, group_id="finance", question_id="q_rare_fraud")
+    calibrated = hier_cal.calibrate_dict(
+        {"no": 0.20, "yes": 0.80}, group_id="finance", question_id="q_rare_fraud"
+    )
     assert pytest.approx(sum(calibrated.values()), 1e-4) == 1.0
 
 

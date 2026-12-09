@@ -1,6 +1,7 @@
 """Unit tests for CLI commands."""
 
 from typer.testing import CliRunner
+
 from anydecision.cli.main import app
 
 runner = CliRunner()
@@ -13,34 +14,52 @@ def test_cli_version():
 
 
 def test_cli_ask():
-    res = runner.invoke(app, [
-        "ask",
-        "--question", "Is the system stable?",
-        "--choices", "yes",
-        "--choices", "no",
-        "--model", "mock",
-    ])
+    res = runner.invoke(
+        app,
+        [
+            "ask",
+            "--question",
+            "Is the system stable?",
+            "--choices",
+            "yes",
+            "--choices",
+            "no",
+            "--model",
+            "mock",
+        ],
+    )
     assert res.exit_code == 0
     assert "Decision" in res.output
 
 
 def test_cli_benchmark():
-    res = runner.invoke(app, [
-        "benchmark",
-        "--samples", "4",
-        "--model", "mock",
-        "--level", "L0",
-    ])
+    res = runner.invoke(
+        app,
+        [
+            "benchmark",
+            "--samples",
+            "4",
+            "--model",
+            "mock",
+            "--level",
+            "L0",
+        ],
+    )
     assert res.exit_code == 0
     assert "Benchmark Results" in res.output
 
 
 def test_cli_doom():
-    res = runner.invoke(app, [
-        "doom",
-        "--episodes", "1",
-        "--model", "mock",
-    ])
+    res = runner.invoke(
+        app,
+        [
+            "doom",
+            "--episodes",
+            "1",
+            "--model",
+            "mock",
+        ],
+    )
     assert res.exit_code == 0
     assert "DOOM COMBAT BENCHMARK RESULTS" in res.output
 
@@ -53,9 +72,16 @@ def test_cli_compare_von_requires_data_dir():
 
 def test_cli_compare_von_rejects_test_split():
     # The locked test split is never burnable from the CLI.
-    res = runner.invoke(app, [
-        "compare-von", "--data-dir", "nonexistent", "--split", "test",
-    ])
+    res = runner.invoke(
+        app,
+        [
+            "compare-von",
+            "--data-dir",
+            "nonexistent",
+            "--split",
+            "test",
+        ],
+    )
     assert res.exit_code != 0
 
 
@@ -77,4 +103,3 @@ def test_cli_showcase_command():
     res = runner.invoke(app, ["showcase", "--fast"])
     assert res.exit_code == 0
     assert "Showcase complete" in res.output
-

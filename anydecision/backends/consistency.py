@@ -7,7 +7,9 @@ and behavioral stability prior to production deployment.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -18,6 +20,7 @@ if TYPE_CHECKING:
 
 class BackendPairComparison(BaseModel):
     """Pairwise numerical delta between two backends on an identical question."""
+
     backend_a: str
     backend_b: str
     decision_match: bool
@@ -29,9 +32,7 @@ class BackendPairComparison(BaseModel):
     max_logprob_difference: float = Field(
         description="Maximum absolute log-probability difference across all candidates."
     )
-    kl_divergence: float = Field(
-        description="Kullback-Leibler divergence D_KL(P_A || P_B)."
-    )
+    kl_divergence: float = Field(description="Kullback-Leibler divergence D_KL(P_A || P_B).")
     mean_abs_error: float = Field(
         description="Mean absolute error between probability distributions."
     )
@@ -39,14 +40,15 @@ class BackendPairComparison(BaseModel):
 
 class BackendConsistencyReport(BaseModel):
     """Observable report measuring numerical consistency across multiple backends."""
+
     question_id: str
     num_backends: int
     all_decisions_agree: bool
     max_tv_distance: float
     max_logprob_delta: float
-    pairwise_comparisons: List[BackendPairComparison]
+    pairwise_comparisons: list[BackendPairComparison]
     status: str = Field(description="'PASS', 'WARNING', or 'FAIL'")
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     def summary(self) -> str:
         lines = [
@@ -88,18 +90,21 @@ class CrossBackendConsistencyChecker:
     ) -> BackendConsistencyReport:
         """Run identical prompt and candidate evaluation across all backends and measure delta."""
         if len(backends) < 2:
-            raise ValueError("CrossBackendConsistencyChecker requires at least two backends to compare.")
+            raise ValueError(
+                "CrossBackendConsistencyChecker requires at least two backends to compare."
+            )
 
         from anydecision.bias.templates import DEFAULT_TEMPLATES
+
         template = DEFAULT_TEMPLATES.get("structured")
         prompt = template.render(question)
         candidate_strings = {opt.key: opt.label for opt in question.options}
         keys = list(candidate_strings.keys())
 
         # Query all backends
-        distributions: Dict[str, Dict[str, float]] = {}
-        logprobs: Dict[str, Dict[str, float]] = {}
-        top_answers: Dict[str, str] = {}
+        distributions: dict[str, dict[str, float]] = {}
+        logprobs: dict[str, dict[str, float]] = {}
+        top_answers: dict[str, str] = {}
 
         for b in backends:
             meta = b.get_metadata()
@@ -114,7 +119,7 @@ class CrossBackendConsistencyChecker:
             lp_arr = np.array([lp[k] for k in keys], dtype=np.float64)
             p_arr = np.exp(lp_arr - np.max(lp_arr))
             p_arr /= np.sum(p_arr)
-            prob_dict = {k: float(p) for k, p in zip(keys, p_arr)}
+            prob_dict = {k: float(p) for k, p in zip(keys, p_arr, strict=False)}
             distributions[name] = prob_dict
 
             top_ans = max(prob_dict.items(), key=lambda x: x[1])[0]
@@ -122,7 +127,7 @@ class CrossBackendConsistencyChecker:
 
         # Pairwise comparisons
         b_names = list(distributions.keys())
-        pairwise: List[BackendPairComparison] = []
+        pairwise: list[BackendPairComparison] = []
         max_tv = 0.0
         max_delta = 0.0
         all_match = True
@@ -140,11 +145,13 @@ class CrossBackendConsistencyChecker:
                 mae = float(np.mean(np.abs(p_a - p_b)))
 
                 # KL divergence D_KL(P_A || P_B)
-                kl = float(np.sum(p_a * np.log(np.clip(p_a, 1e-12, 1.0) / np.clip(p_b, 1e-12, 1.0))))
+                kl = float(
+                    np.sum(p_a * np.log(np.clip(p_a, 1e-12, 1.0) / np.clip(p_b, 1e-12, 1.0)))
+                )
 
                 ans_a = top_answers[name_a]
                 ans_b = top_answers[name_b]
-                match = (ans_a == ans_b)
+                match = ans_a == ans_b
 
                 if tv > max_tv:
                     max_tv = tv
@@ -167,7 +174,11 @@ class CrossBackendConsistencyChecker:
                     )
                 )
 
-        if not all_match or max_tv > self.max_acceptable_tv or max_delta > self.max_acceptable_logprob_delta:
+        if (
+            not all_match
+            or max_tv > self.max_acceptable_tv
+            or max_delta > self.max_acceptable_logprob_delta
+        ):
             status = "FAIL" if not all_match else "WARNING"
         else:
             status = "PASS"

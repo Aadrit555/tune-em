@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
 import numpy as np
-from anydecision.scoring.normalization import softmax
 
 
 def extract_candidate_logprobs_from_logits(
     next_token_logits: np.ndarray,
-    candidate_token_ids: Dict[str, int],
+    candidate_token_ids: dict[str, int],
     temperature: float = 1.0,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Extract candidate log-probabilities from next-token vocabulary logits.
 
     Args:
@@ -28,8 +26,4 @@ def extract_candidate_logprobs_from_logits(
     log_z = max_l + np.log(np.sum(np.exp(scaled - max_l)))
     vocab_logprobs = scaled - log_z
 
-    return {
-        key: float(vocab_logprobs[token_id])
-        for key, token_id in candidate_token_ids.items()
-    }
-
+    return {key: float(vocab_logprobs[token_id]) for key, token_id in candidate_token_ids.items()}

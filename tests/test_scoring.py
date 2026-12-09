@@ -6,7 +6,6 @@ import numpy as np
 import pytest
 
 from anydecision.scoring.candidate_tokenizer import (
-    CandidateTokenInfo,
     get_shared_prefix_token_ids,
     requires_sequence_scoring_for_candidates,
     tokenize_candidate,
@@ -14,8 +13,8 @@ from anydecision.scoring.candidate_tokenizer import (
 )
 from anydecision.scoring.normalization import compute_entropy, normalize_log_probabilities, softmax
 from anydecision.scoring.sequence import (
-    SequenceScoreResult,
     SequenceScorer,
+    SequenceScoreResult,
     SequenceScoringMethod,
 )
 from anydecision.scoring.token import extract_candidate_logprobs_from_logits
@@ -108,6 +107,7 @@ def test_candidate_tokenizer_gpt2_comprehensive():
     """Verify tokenizer-aware alignment on known real causal BPE tokenizer (GPT-2)."""
     try:
         from transformers import AutoTokenizer
+
         tok = AutoTokenizer.from_pretrained("gpt2")
     except Exception:
         pytest.skip("transformers or gpt2 tokenizer not available")
@@ -164,6 +164,7 @@ def test_candidate_tokenizer_gpt2_comprehensive():
 def test_shared_prefix_tokens_and_sequence_detection():
     try:
         from transformers import AutoTokenizer
+
         tok = AutoTokenizer.from_pretrained("gpt2")
     except Exception:
         pytest.skip("transformers or gpt2 tokenizer not available")
@@ -184,6 +185,4 @@ def test_shared_prefix_tokens_and_sequence_detection():
 
     # Check requires_sequence_scoring_for_candidates
     assert requires_sequence_scoring_for_candidates(tok, prompt, candidates) is True
-    assert requires_sequence_scoring_for_candidates(
-        tok, prompt, {"y": "yes", "n": "no"}
-    ) is False
+    assert requires_sequence_scoring_for_candidates(tok, prompt, {"y": "yes", "n": "no"}) is False

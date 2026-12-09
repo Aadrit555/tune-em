@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
+
 import gradio as gr
 
 from anydecision.bias.templates import DEFAULT_TEMPLATES
@@ -112,7 +113,7 @@ def create_demo_interface() -> gr.Blocks:
             allow_abstain: bool,
             min_conf: float,
             target_err: float,
-        ) -> tuple[str, Dict[str, float], float, float, float, Dict[str, Any], Dict[str, Any]]:
+        ) -> tuple[str, dict[str, float], float, float, float, dict[str, Any], dict[str, Any]]:
             choices = [c.strip() for c in choices_str.split(",") if c.strip()]
             q = Question.choice(
                 text=q_text,
@@ -191,4 +192,3 @@ def launch_demo(server_port: int = 7860, share: bool = False) -> None:
 
 if __name__ == "__main__":
     launch_demo()
-

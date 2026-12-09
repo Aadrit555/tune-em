@@ -10,10 +10,7 @@ from anydecision import DecisionEngine, Question
 engine = DecisionEngine(model="mock")
 
 # Define a typed categorical question
-question = Question.choice(
-    "Should this customer escalation request be approved?",
-    ["yes", "no"]
-)
+question = Question.choice("Should this customer escalation request be approved?", ["yes", "no"])
 
 # Extract model decision directly from output probability distribution
 result = engine.decide(question)
@@ -32,4 +29,3 @@ print(f"Method:           {result.method}")
 if result.diagnostics:
     print(f"Latency:          {result.diagnostics.latency_ms:.2f} ms")
 print("=" * 45)
-

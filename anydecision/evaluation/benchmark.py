@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -16,14 +17,14 @@ from anydecision.core.types import DecisionLevel
 class BenchmarkSample(BaseModel):
     question: Question
     ground_truth: str
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class BenchmarkResult(BaseModel):
     benchmark_name: str
     num_samples: int
     level: str
-    reproducibility: Optional[Dict[str, Any]] = Field(
+    reproducibility: dict[str, Any] | None = Field(
         default=None,
         description="Reproducibility manifest (versions, seed, model fingerprint, run hash).",
     )
@@ -40,7 +41,7 @@ class BenchmarkResult(BaseModel):
     mean_permutation_agreement: float
     mean_position_bias: float
     total_time_seconds: float
-    details: Dict[str, Any] = Field(default_factory=dict)
+    details: dict[str, Any] = Field(default_factory=dict)
 
     def summary(self) -> str:
         lines = [
@@ -69,11 +70,11 @@ class BenchmarkRunner:
 
     def run(
         self,
-        samples: List[BenchmarkSample],
+        samples: list[BenchmarkSample],
         name: str = "custom_benchmark",
         level: DecisionLevel = DecisionLevel.L0,
-        min_confidence: Optional[float] = None,
-        target_error: Optional[float] = None,
+        min_confidence: float | None = None,
+        target_error: float | None = None,
     ) -> BenchmarkResult:
         start_bench = time.perf_counter()
         latencies = []
@@ -162,4 +163,3 @@ class BenchmarkRunner:
                 "reliability_diagram": report.reliability_diagram,
             },
         )
-

@@ -12,7 +12,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-
 from adapters import describe_item, score_levels
 
 
@@ -30,17 +29,23 @@ def option_texts(item: dict, qtype: str, labels: list[str]) -> list[str]:
         return texts
     if qtype == "score":
         levels = score_levels(item)
-        return [f"{lab}: {desc}" for lab, desc in zip(labels, levels)]
+        return [f"{lab}: {desc}" for lab, desc in zip(labels, levels, strict=False)]
     raise ValueError(qtype)
 
 
 @torch.no_grad()
-def encode(texts: list[str], tok, model, batch_size: int = 8, max_length: int = 512,
-           pool: str = "mean") -> np.ndarray:
+def encode(
+    texts: list[str], tok, model, batch_size: int = 8, max_length: int = 512, pool: str = "mean"
+) -> np.ndarray:
     vecs = []
     for i in range(0, len(texts), batch_size):
-        enc = tok(texts[i:i + batch_size], return_tensors="pt",
-                  padding=True, truncation=True, max_length=max_length)
+        enc = tok(
+            texts[i : i + batch_size],
+            return_tensors="pt",
+            padding=True,
+            truncation=True,
+            max_length=max_length,
+        )
         out = model(**enc)
         h = out.last_hidden_state.float()
         if pool == "mean":
@@ -49,7 +54,7 @@ def encode(texts: list[str], tok, model, batch_size: int = 8, max_length: int = 
         else:
             v = h[:, 0, :]
         v = v.cpu().numpy()
-        v /= (np.linalg.norm(v, axis=1, keepdims=True) + 1e-12)
+        v /= np.linalg.norm(v, axis=1, keepdims=True) + 1e-12
         vecs.append(v)
     return np.concatenate(vecs, axis=0)
 
@@ -78,7 +83,16 @@ def main() -> None:
             items[d["id"]] = d
     wanted = json.load(open(args.splits, encoding="utf-8"))["splits"][args.split]
 
-    premises, opt_lists, label_idx, n_opts, ids, tiers, qtypes, expected = [], [], [], [], [], [], [], []
+    premises, opt_lists, label_idx, n_opts, ids, tiers, qtypes, expected = (
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+    )
     for _id in wanted:
         item = items[_id]
         prompt, labels, qtype, exp = describe_item(item)
@@ -99,7 +113,7 @@ def main() -> None:
     # Joint premise+option encoding (option-marker style): the pair CLS carries
     # the match signal; premise CLS stays the context representation.
     pair_texts = []
-    for premise, opts in zip(premises, opt_lists):
+    for premise, opts in zip(premises, opt_lists, strict=False):
         for otext in opts:
             pair_texts.append(f"{premise}\nCandidate: {otext}")
     flat_enc = encode(pair_texts, tok, model)
@@ -109,17 +123,24 @@ def main() -> None:
     mask = np.zeros((len(ids), cmax), dtype=np.float32)
     pos = 0
     for i, n in enumerate(n_opts):
-        opts[i, :n] = flat_enc[pos:pos + n]
+        opts[i, :n] = flat_enc[pos : pos + n]
         mask[i, :n] = 1.0
         pos += n
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out, ids=np.array(ids), tiers=np.array(tiers),
-                        qtypes=np.array(qtypes), expected=np.array(expected),
-                        context=ctx, options=opts, mask=mask,
-                        label_index=np.array(label_idx, dtype=np.int64),
-                        backbone=np.array([args.backbone]))
+    np.savez_compressed(
+        out,
+        ids=np.array(ids),
+        tiers=np.array(tiers),
+        qtypes=np.array(qtypes),
+        expected=np.array(expected),
+        context=ctx,
+        options=opts,
+        mask=mask,
+        label_index=np.array(label_idx, dtype=np.int64),
+        backbone=np.array([args.backbone]),
+    )
     print(f"wrote {out}: n={len(ids)} hidden={hidden} cmax={cmax}")
 
 

@@ -9,18 +9,20 @@ representations from multiple depth checkpoints (e.g. [12, 18, 24]) using:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from sklearn.linear_model import LogisticRegression
 
-from anydecision.calibration.metrics import compute_brier_score, compute_ece, compute_nll
-from anydecision.scoring.normalization import softmax
+from anydecision.calibration.metrics import compute_brier_score, compute_ece
 
 
 class FusionStrategy(str, Enum):
     """Architecture for fusing multiple hidden representations."""
+
     CONCATENATION = "concatenation"
     WEIGHTED_AVERAGE = "weighted_average"
     LEARNED_GATING = "learned_gating"
@@ -28,8 +30,9 @@ class FusionStrategy(str, Enum):
 
 class FusionModelCard(BaseModel):
     """Metadata describing trained fusion head."""
+
     strategy: FusionStrategy
-    layers: List[int]
+    layers: list[int]
     input_dim_per_layer: int
     total_feature_dim: int
     num_classes: int
@@ -40,10 +43,11 @@ class FusionModelCard(BaseModel):
 
 class FusionExperimentReport(BaseModel):
     """Comparative research benchmark of single-layer vs multi-layer fusion heads."""
+
     dataset_name: str
     num_samples: int
-    single_layer_baseline: Dict[str, Any]
-    fusion_architectures: Dict[str, Dict[str, Any]]
+    single_layer_baseline: dict[str, Any]
+    fusion_architectures: dict[str, dict[str, Any]]
     best_architecture: str
     relative_accuracy_gain_pct: float
     relative_ece_reduction_pct: float
@@ -56,7 +60,7 @@ class FusionExperimentReport(BaseModel):
             f"{'Head Architecture':<22} | {'Layers':<14} | {'Accuracy':<10} | {'ECE':<9} | {'Brier':<9} | {'Params':<8}",
             "-" * 78,
             f"{'Single Best Layer (L2)':<22} | {str(self.single_layer_baseline.get('layer', 24)):<14} | "
-            f"{self.single_layer_baseline.get('accuracy', 0)*100:>8.2f}% | "
+            f"{self.single_layer_baseline.get('accuracy', 0) * 100:>8.2f}% | "
             f"{self.single_layer_baseline.get('ece', 0):>8.4f} | "
             f"{self.single_layer_baseline.get('brier', 0):>8.4f} | "
             f"{self.single_layer_baseline.get('params', 0):>7,}",
@@ -65,18 +69,20 @@ class FusionExperimentReport(BaseModel):
             layers_str = str(metrics.get("layers", []))
             lines.append(
                 f"{name:<22} | {layers_str:<14} | "
-                f"{metrics.get('accuracy', 0)*100:>8.2f}% | "
+                f"{metrics.get('accuracy', 0) * 100:>8.2f}% | "
                 f"{metrics.get('ece', 0):>8.4f} | "
                 f"{metrics.get('brier', 0):>8.4f} | "
                 f"{metrics.get('params', 0):>7,}"
             )
-        lines.extend([
-            "-" * 78,
-            f"Optimal Architecture:        {self.best_architecture}",
-            f"Relative Accuracy Gain:      {self.relative_accuracy_gain_pct:+.2f}%",
-            f"Relative ECE Error Drop:     {self.relative_ece_reduction_pct:+.2f}%",
-            "=============================================================================",
-        ])
+        lines.extend(
+            [
+                "-" * 78,
+                f"Optimal Architecture:        {self.best_architecture}",
+                f"Relative Accuracy Gain:      {self.relative_accuracy_gain_pct:+.2f}%",
+                f"Relative ECE Error Drop:     {self.relative_ece_reduction_pct:+.2f}%",
+                "=============================================================================",
+            ]
+        )
         return "\n".join(lines)
 
 
@@ -97,23 +103,24 @@ class MultiLayerFusionHead:
             max_iter=1000,
             solver="lbfgs",
         )
-        self.option_keys: List[str] = []
-        self.layer_weights: Optional[np.ndarray] = None
-        self.gating_weights: Optional[np.ndarray] = None
+        self.option_keys: list[str] = []
+        self.layer_weights: np.ndarray | None = None
+        self.gating_weights: np.ndarray | None = None
         self.fitted = False
 
     def _fuse_features(
         self,
-        X_by_layer: Dict[int, np.ndarray],
+        X_by_layer: dict[int, np.ndarray],
         fit_mode: bool = False,
     ) -> np.ndarray:
         """Combine representations from specified layers according to chosen strategy."""
-        for l in self.layers:
-            if l not in X_by_layer:
-                raise ValueError(f"Requested layer {l} missing from representation dictionary.")
+        for layer_idx in self.layers:
+            if layer_idx not in X_by_layer:
+                raise ValueError(
+                    f"Requested layer {layer_idx} missing from representation dictionary."
+                )
 
-        n_samples = X_by_layer[self.layers[0]].shape[0]
-        layer_arrays = [X_by_layer[l] for l in self.layers]
+        layer_arrays = [X_by_layer[layer_idx] for layer_idx in self.layers]
 
         if self.strategy == FusionStrategy.CONCATENATION:
             # Concatenate along feature dimension
@@ -150,7 +157,7 @@ class MultiLayerFusionHead:
 
     def fit(
         self,
-        X_by_layer: Dict[int, np.ndarray],
+        X_by_layer: dict[int, np.ndarray],
         y: np.ndarray,
         option_keys: Sequence[str],
     ) -> MultiLayerFusionHead:
@@ -161,17 +168,17 @@ class MultiLayerFusionHead:
         self.fitted = True
         return self
 
-    def predict_proba(self, X_by_layer: Dict[int, np.ndarray]) -> np.ndarray:
+    def predict_proba(self, X_by_layer: dict[int, np.ndarray]) -> np.ndarray:
         """Predict calibrated multi-class probability distribution."""
         if not self.fitted:
             raise RuntimeError("MultiLayerFusionHead must be fitted before prediction.")
         fused = self._fuse_features(X_by_layer, fit_mode=False)
         return self.classifier.predict_proba(fused)
 
-    def predict_dict(self, X_by_layer: Dict[int, np.ndarray]) -> Dict[str, float]:
+    def predict_dict(self, X_by_layer: dict[int, np.ndarray]) -> dict[str, float]:
         """Predict single-sample probability dictionary."""
         probs = self.predict_proba(X_by_layer)[0]
-        return {k: float(p) for k, p in zip(self.option_keys, probs)}
+        return {k: float(p) for k, p in zip(self.option_keys, probs, strict=False)}
 
 
 class FusionExperimentRunner:
@@ -179,7 +186,7 @@ class FusionExperimentRunner:
 
     @staticmethod
     def run_comparison(
-        X_by_layer: Dict[int, np.ndarray],
+        X_by_layer: dict[int, np.ndarray],
         y: np.ndarray,
         option_keys: Sequence[str],
         train_split: float = 0.7,
@@ -194,8 +201,8 @@ class FusionExperimentRunner:
         train_idx = indices[:n_train]
         test_idx = indices[n_train:]
 
-        train_X_layers = {l: X_by_layer[l][train_idx] for l in X_by_layer}
-        test_X_layers = {l: X_by_layer[l][test_idx] for l in X_by_layer}
+        train_X_layers = {layer_idx: X_by_layer[layer_idx][train_idx] for layer_idx in X_by_layer}
+        test_X_layers = {layer_idx: X_by_layer[layer_idx][test_idx] for layer_idx in X_by_layer}
         train_y = y[train_idx]
         test_y = y[test_idx]
 
@@ -222,7 +229,11 @@ class FusionExperimentRunner:
 
         # 2. Multi-layer Fusion Heads
         architectures = {}
-        for strat in [FusionStrategy.CONCATENATION, FusionStrategy.WEIGHTED_AVERAGE, FusionStrategy.LEARNED_GATING]:
+        for strat in [
+            FusionStrategy.CONCATENATION,
+            FusionStrategy.WEIGHTED_AVERAGE,
+            FusionStrategy.LEARNED_GATING,
+        ]:
             head = MultiLayerFusionHead(layers=candidate_layers, strategy=strat)
             head.fit(train_X_layers, train_y, option_keys)
             probs = head.predict_proba(test_X_layers)

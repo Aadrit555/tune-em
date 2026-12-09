@@ -50,10 +50,14 @@ def test_tui_preset_utility_matrix_constructs():
     matrix = UtilityMatrix(
         actions=list(raw_grid.keys()),
         states=list(preset["choices"]),
-        matrix={a: {s: float(v.get(s, 0.0)) for s in preset["choices"]} for a, v in raw_grid.items()},
+        matrix={
+            a: {s: float(v.get(s, 0.0)) for s in preset["choices"]} for a, v in raw_grid.items()
+        },
     )
     assert set(matrix.states) == set(preset["choices"])
-    best, _, _, _ = matrix.select_optimal_action({s: 1.0 / len(preset["choices"]) for s in preset["choices"]})
+    best, _, _, _ = matrix.select_optimal_action(
+        {s: 1.0 / len(preset["choices"]) for s in preset["choices"]}
+    )
     assert best in matrix.actions
     assert ui.engine is not None
 
@@ -89,7 +93,3 @@ def test_cli_tui_help():
     result = runner.invoke(app, ["tui", "--help"])
     assert result.exit_code == 0
     assert "Launch the interactive Linux terminal-based UI" in result.output
-
-
-
-

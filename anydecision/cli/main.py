@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import List, Optional
+
 import typer
 from rich.box import DOUBLE
 from rich.console import Console
@@ -30,17 +30,27 @@ console = Console()
 @app.command()
 def version() -> None:
     """Show the anydecision version."""
-    console.print(f"[bold green]anydecision / tune-em[/bold green] version [cyan]{__version__}[/cyan]")
+    console.print(
+        f"[bold green]anydecision / tune-em[/bold green] version [cyan]{__version__}[/cyan]"
+    )
 
 
 @app.command()
 def ask(
     question: str = typer.Option(..., "--question", "-q", help="Question text to evaluate"),
-    choices: List[str] = typer.Option(..., "--choices", "-c", help="Valid candidate answer options"),
-    model: str = typer.Option("mock", "--model", "-m", help="Model name or backend (e.g. 'mock' or HF repo)"),
+    choices: list[str] = typer.Option(
+        ..., "--choices", "-c", help="Valid candidate answer options"
+    ),
+    model: str = typer.Option(
+        "mock", "--model", "-m", help="Model name or backend (e.g. 'mock' or HF repo)"
+    ),
     level: str = typer.Option("L0", "--level", "-l", help="Decision level: L0, L1, or L2"),
-    min_confidence: Optional[float] = typer.Option(None, "--min-confidence", help="Minimum required confidence"),
-    target_error: Optional[float] = typer.Option(None, "--target-error", help="Target maximum posterior risk"),
+    min_confidence: float | None = typer.Option(
+        None, "--min-confidence", help="Minimum required confidence"
+    ),
+    target_error: float | None = typer.Option(
+        None, "--target-error", help="Target maximum posterior risk"
+    ),
     trace: bool = typer.Option(False, "--trace", help="Print complete step-by-step decision trace"),
 ) -> None:
     """Execute a single typed decision directly from model probabilities."""
@@ -61,7 +71,11 @@ def ask(
     table.add_column("Field", style="cyan")
     table.add_column("Value", style="bold")
 
-    ans_str = f"[bold red]ABSTAINED ({res.reason})[/bold red]" if res.abstained else f"[bold green]{res.answer}[/bold green]"
+    ans_str = (
+        f"[bold red]ABSTAINED ({res.reason})[/bold red]"
+        if res.abstained
+        else f"[bold green]{res.answer}[/bold green]"
+    )
     table.add_row("Decision", ans_str)
     table.add_row("Confidence", f"{res.confidence * 100:.2f}%")
     table.add_row("Uncertainty", f"{res.uncertainty:.4f}")
@@ -139,7 +153,7 @@ def inspect_artifact(
         console.print(table)
     except Exception as e:
         console.print(f"[bold red]Artifact verification failed: {e}[/bold red]")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from e
 
 
 @app.command()
@@ -150,11 +164,14 @@ def serve(
 ) -> None:
     """Start the FastAPI HTTP decision runtime service."""
     import uvicorn
+
     from anydecision.serving.app import create_app
 
     engine = DecisionEngine(model=model)
     service_app = create_app(engine=engine)
-    console.print(f"[bold green]Starting anydecision service on http://{host}:{port}...[/bold green]")
+    console.print(
+        f"[bold green]Starting anydecision service on http://{host}:{port}...[/bold green]"
+    )
     uvicorn.run(service_app, host=host, port=port)
 
 
@@ -165,15 +182,19 @@ def demo(
 ) -> None:
     """Launch the interactive Gradio research demo."""
     from anydecision.demo.app import launch_demo
+
     launch_demo(server_port=port, share=share)
 
 
 @app.command()
 def tui(
-    model: str = typer.Option("mock", "--model", "-m", help="Underlying model or backend ('mock', HF repo, or vLLM)"),
+    model: str = typer.Option(
+        "mock", "--model", "-m", help="Underlying model or backend ('mock', HF repo, or vLLM)"
+    ),
 ) -> None:
     """Launch the interactive Linux terminal-based UI (TUI)."""
     from anydecision.tui.app import run_tui
+
     run_tui(model=model)
 
 
@@ -184,19 +205,27 @@ def showcase(
 ) -> None:
     """Run the recordable product showcase (deterministic, mock backend, no prompts)."""
     from anydecision.demo.showcase import run_showcase
+
     run_showcase(fast=fast, games=games)
 
 
 @app.command()
 def doom(
-    episodes: int = typer.Option(3, "--episodes", "-e", help="Number of DOOM combat episodes to simulate"),
-    difficulty: str = typer.Option("medium", "--difficulty", "-d", help="Difficulty: medium, hard, or boss"),
+    episodes: int = typer.Option(
+        3, "--episodes", "-e", help="Number of DOOM combat episodes to simulate"
+    ),
+    difficulty: str = typer.Option(
+        "medium", "--difficulty", "-d", help="Difficulty: medium, hard, or boss"
+    ),
     model: str = typer.Option("mock", "--model", "-m", help="Decision model backend"),
 ) -> None:
     """Run the SYNTHETIC toy-combat simulator (deterministic unit-test env, not real DOOM)."""
     from anydecision.games.doom import DoomCombatBenchmarkRunner
+
     engine = DecisionEngine(model=model)
-    console.print(f"[bold red]Initializing DOOM Tactical AI Combat Benchmark ({difficulty.upper()} difficulty)...[/bold red]")
+    console.print(
+        f"[bold red]Initializing DOOM Tactical AI Combat Benchmark ({difficulty.upper()} difficulty)...[/bold red]"
+    )
     stats = DoomCombatBenchmarkRunner.run_simulation(
         engine=engine,
         num_episodes=episodes,
@@ -204,7 +233,9 @@ def doom(
         render_console=True,
     )
     console.print("\n[bold green]=== DOOM COMBAT BENCHMARK RESULTS ===[/bold green]")
-    console.print(f"Episodes Survived:     {stats['num_episodes'] * stats['survival_rate']:.0f}/{stats['num_episodes']} ({stats['survival_rate']*100:.1f}%)")
+    console.print(
+        f"Episodes Survived:     {stats['num_episodes'] * stats['survival_rate']:.0f}/{stats['num_episodes']} ({stats['survival_rate'] * 100:.1f}%)"
+    )
     console.print(f"Total Demons Slain:    {stats['total_kills']}")
     console.print(f"Mean Decision Latency: {stats['mean_latency_ms']:.2f} ms")
     console.print(f"Throughput:            {stats['decisions_per_second']:.1f} decisions / sec")
@@ -212,10 +243,16 @@ def doom(
 
 @app.command()
 def compare_von(
-    data_dir: str = typer.Option(..., "--data-dir", help="JevBench datasets/public dir (easy/original/hard.jsonl)"),
-    split: str = typer.Option("dev", "--split", help="Split to evaluate (train/dev only; test stays locked)"),
-    model: str = typer.Option("Qwen/Qwen2.5-0.5B-Instruct", "--model", "-m", help="Our entrant's causal LM"),
-    output: Optional[str] = typer.Option(None, "--output", "-o", help="Score JSON artifact path"),
+    data_dir: str = typer.Option(
+        ..., "--data-dir", help="JevBench datasets/public dir (easy/original/hard.jsonl)"
+    ),
+    split: str = typer.Option(
+        "dev", "--split", help="Split to evaluate (train/dev only; test stays locked)"
+    ),
+    model: str = typer.Option(
+        "Qwen/Qwen2.5-0.5B-Instruct", "--model", "-m", help="Our entrant's causal LM"
+    ),
+    output: str | None = typer.Option(None, "--output", "-o", help="Score JSON artifact path"),
 ) -> None:
     """Real head-to-head: native von-sdk 1.3 vs anydecision on identical JevBench items.
 
@@ -227,15 +264,21 @@ def compare_von(
     from pathlib import Path
 
     if split not in ("train", "dev"):
-        raise typer.BadParameter("--split must be 'train' or 'dev' (test stays locked; see PROTOCOL.md)")
+        raise typer.BadParameter(
+            "--split must be 'train' or 'dev' (test stays locked; see PROTOCOL.md)"
+        )
     try:
         import von  # noqa: F401
-    except ImportError:
-        console.print("[bold red]compare-von requires 'von-sdk>=1.3.1' (pip install von-sdk).[/bold red]")
-        raise typer.Exit(code=2)
+    except ImportError as e:
+        console.print(
+            "[bold red]compare-von requires 'von-sdk>=1.3.1' (pip install von-sdk).[/bold red]"
+        )
+        raise typer.Exit(code=2) from e
     for f in ("easy.jsonl", "original.jsonl", "hard.jsonl"):
         if not Path(data_dir, f).exists():
-            console.print(f"[bold red]Missing {f} in --data-dir. Clone https://github.com/fstandhartinger/jevbench and pass datasets/public.[/bold red]")
+            console.print(
+                f"[bold red]Missing {f} in --data-dir. Clone https://github.com/fstandhartinger/jevbench and pass datasets/public.[/bold red]"
+            )
             raise typer.Exit(code=2)
 
     harness = Path(__file__).resolve().parents[2] / "benchmarks" / "jevbench_shootout"
@@ -245,16 +288,47 @@ def compare_von(
     ours_out = tmp / f"ours_{split}.json"
     splits = harness / "splits.json"
     if not splits.exists():
-        r = subprocess.run([sys.executable, str(harness / "split.py"), "--data-dir", data_dir,
-                            "--out", str(splits), "--seed", "0"])
+        r = subprocess.run(
+            [
+                sys.executable,
+                str(harness / "split.py"),
+                "--data-dir",
+                data_dir,
+                "--out",
+                str(splits),
+                "--seed",
+                "0",
+            ]
+        )
         if r.returncode != 0:
             raise typer.Exit(code=r.returncode)
     for cmd in (
-        [sys.executable, str(harness / "run_von.py"), "--data-dir", data_dir,
-         "--splits", str(splits), "--split", split, "--out", str(von_out)],
-        [sys.executable, str(harness / "run_ours_lm.py"), "--data-dir", data_dir,
-         "--splits", str(splits), "--split", split, "--out", str(ours_out),
-         "--model", model],
+        [
+            sys.executable,
+            str(harness / "run_von.py"),
+            "--data-dir",
+            data_dir,
+            "--splits",
+            str(splits),
+            "--split",
+            split,
+            "--out",
+            str(von_out),
+        ],
+        [
+            sys.executable,
+            str(harness / "run_ours_lm.py"),
+            "--data-dir",
+            data_dir,
+            "--splits",
+            str(splits),
+            "--split",
+            split,
+            "--out",
+            str(ours_out),
+            "--model",
+            model,
+        ],
     ):
         console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
         r = subprocess.run(cmd)
@@ -262,14 +336,17 @@ def compare_von(
             raise typer.Exit(code=r.returncode)
 
     sys.path.insert(0, str(harness))
-    from score import compare, summarize, load_records
+    from score import compare, load_records, summarize
+
     ref_recs, _ = load_records(str(von_out))
     cmp_recs, _ = load_records(str(ours_out))
     ref_s, cmp_s = summarize(str(von_out)), summarize(str(ours_out))
     h2h = compare(ref_recs, cmp_recs)
     if output:
-        Path(output).write_text(json.dumps(
-            {"von": ref_s, "ours": cmp_s, "head_to_head": h2h}, indent=2), encoding="utf-8")
+        Path(output).write_text(
+            json.dumps({"von": ref_s, "ours": cmp_s, "head_to_head": h2h}, indent=2),
+            encoding="utf-8",
+        )
 
     table = Table(box=DOUBLE, title=f"anydecision vs von-1.3 ({split} split, n={h2h['n']})")
     table.add_column("Entrant", style="bold white")
@@ -278,24 +355,43 @@ def compare_von(
     table.add_column("Brier", style="bold yellow")
     table.add_column("Mean latency", style="bold cyan")
     for name, s in (("von-1.3 (native)", ref_s), ("anydecision+" + model.split("/")[-1], cmp_s)):
-        table.add_row(name, f"{s['accuracy']:.3f}", f"{s['ece']:.4f}",
-                      f"{s['brier']:.4f}", f"{s['mean_latency_ms']:.0f} ms")
+        table.add_row(
+            name,
+            f"{s['accuracy']:.3f}",
+            f"{s['ece']:.4f}",
+            f"{s['brier']:.4f}",
+            f"{s['mean_latency_ms']:.0f} ms",
+        )
     console.print(table)
-    console.print(f"McNemar p={h2h['mcnemar_p']:.4f} MDE={h2h['mde']:.3f} "
-                  f"discordant={h2h['discordant']} -> [bold]{h2h['verdict']}[/bold]")
+    console.print(
+        f"McNemar p={h2h['mcnemar_p']:.4f} MDE={h2h['mde']:.3f} "
+        f"discordant={h2h['discordant']} -> [bold]{h2h['verdict']}[/bold]"
+    )
 
 
 @app.command("real-doom")
 def real_doom(
-    map_code: str = typer.Option("E1M1", "--map", "-m", help="Map to evaluate (e.g. E1M1, E1M8, E2M8)"),
+    map_code: str = typer.Option(
+        "E1M1", "--map", "-m", help="Map to evaluate (e.g. E1M1, E1M8, E2M8)"
+    ),
     skill: int = typer.Option(3, "--skill", "-s", help="Skill level: 1 (Easy) to 5 (Nightmare)"),
-    wad_path: Optional[str] = typer.Option(None, "--wad", "-w", help="Path to genuine DOOM.WAD (required)"),
+    wad_path: str | None = typer.Option(
+        None, "--wad", "-w", help="Path to genuine DOOM.WAD (required)"
+    ),
     model: str = typer.Option("mock", "--model", help="Decision model backend"),
     episodes: int = typer.Option(1, "--episodes", "-e", help="Number of live engine episodes"),
-    seed: Optional[int] = typer.Option(None, "--seed", help="Deterministic seed (recorded in artifact)"),
-    policy: str = typer.Option("anydecision", "--policy", help="Policy: anydecision, random, scripted"),
-    observation_mode: str = typer.Option("HYBRID", "--observation-mode", help="Observation mode: STATE, VISION, HYBRID"),
-    output: Optional[str] = typer.Option(None, "--output", "-o", help="Machine-readable JSON artifact path"),
+    seed: int | None = typer.Option(
+        None, "--seed", help="Deterministic seed (recorded in artifact)"
+    ),
+    policy: str = typer.Option(
+        "anydecision", "--policy", help="Policy: anydecision, random, scripted"
+    ),
+    observation_mode: str = typer.Option(
+        "HYBRID", "--observation-mode", help="Observation mode: STATE, VISION, HYBRID"
+    ),
+    output: str | None = typer.Option(
+        None, "--output", "-o", help="Machine-readable JSON artifact path"
+    ),
 ) -> None:
     """Evaluate a decision policy on a genuine WAD map inside the live ViZDoom engine.
 
@@ -303,6 +399,7 @@ def real_doom(
     when either is missing; never substitutes a synthetic simulator.
     """
     from anydecision.games.ultimate_doom import RealDoomEvaluator
+
     engine = DecisionEngine(model=model)
     RealDoomEvaluator.run_map_evaluation(
         engine=engine,
@@ -320,23 +417,49 @@ def real_doom(
 
 @app.command("vizdoom")
 def vizdoom_cmd(
-    scenario: str = typer.Option("defend_the_center", "--scenario", "-s", help="ViZDoom scenario: defend_the_center, defend_the_line, deadly_corridor, basic, etc."),
+    scenario: str = typer.Option(
+        "defend_the_center",
+        "--scenario",
+        "-s",
+        help="ViZDoom scenario: defend_the_center, defend_the_line, deadly_corridor, basic, etc.",
+    ),
     episodes: int = typer.Option(3, "--episodes", "-e", help="Number of benchmark episodes"),
-    skill: int = typer.Option(4, "--skill", "-k", help="Doom skill level: 1 to 5 (default 4 = Ultra-Violence)"),
-    max_steps: Optional[int] = typer.Option(None, "--max-steps", help="Max steps per episode (default: 1200 if rendered, 100 headless)"),
-    wad: Optional[str] = typer.Option(None, "--wad", "-w", help="Optional path to custom DOOM.WAD binary"),
+    skill: int = typer.Option(
+        4, "--skill", "-k", help="Doom skill level: 1 to 5 (default 4 = Ultra-Violence)"
+    ),
+    max_steps: int | None = typer.Option(
+        None, "--max-steps", help="Max steps per episode (default: 1200 if rendered, 100 headless)"
+    ),
+    wad: str | None = typer.Option(
+        None, "--wad", "-w", help="Optional path to custom DOOM.WAD binary"
+    ),
     model: str = typer.Option("mock", "--model", help="Decision model backend"),
     render: bool = typer.Option(False, "--render", help="Render graphical game window"),
-    seed: Optional[int] = typer.Option(None, "--seed", help="Deterministic seed (recorded in artifact)"),
-    policy: str = typer.Option("anydecision", "--policy", help="Policy: anydecision, random, scripted, learned"),
-    observation_mode: str = typer.Option("HYBRID", "--observation-mode", help="Observation mode: STATE, VISION, HYBRID"),
-    output: Optional[str] = typer.Option(None, "--output", "-o", help="Machine-readable JSON artifact path"),
-    estimator: Optional[str] = typer.Option(None, "--estimator", help="State-estimator .npz (learned policy; default: bundled artifact)"),
-    hold_open: bool = typer.Option(False, "--hold-open", help="Keep the game window open after the run (render mode)"),
-    resolution: str = typer.Option("1024x768", "--resolution", help="Render resolution, e.g. 640x480, 800x600, 1024x768"),
+    seed: int | None = typer.Option(
+        None, "--seed", help="Deterministic seed (recorded in artifact)"
+    ),
+    policy: str = typer.Option(
+        "anydecision", "--policy", help="Policy: anydecision, random, scripted, learned"
+    ),
+    observation_mode: str = typer.Option(
+        "HYBRID", "--observation-mode", help="Observation mode: STATE, VISION, HYBRID"
+    ),
+    output: str | None = typer.Option(
+        None, "--output", "-o", help="Machine-readable JSON artifact path"
+    ),
+    estimator: str | None = typer.Option(
+        None, "--estimator", help="State-estimator .npz (learned policy; default: bundled artifact)"
+    ),
+    hold_open: bool = typer.Option(
+        False, "--hold-open", help="Keep the game window open after the run (render mode)"
+    ),
+    resolution: str = typer.Option(
+        "1024x768", "--resolution", help="Render resolution, e.g. 640x480, 800x600, 1024x768"
+    ),
 ) -> None:
     """Run a typed decision policy inside the live ViZDoom engine (ViZDoom integration)."""
     from anydecision.games.vizdoom_env import ViZDoomDecisionRunner
+
     engine = DecisionEngine(model=model)
     ViZDoomDecisionRunner.run_simulation(
         engine=engine,
@@ -355,6 +478,3 @@ def vizdoom_cmd(
         hold_open=hold_open,
         screen_resolution=resolution,
     )
-
-
-

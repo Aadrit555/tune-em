@@ -1,8 +1,11 @@
 """Unit tests for uncertainty quantification, selective abstention, and OOD diagnostics."""
 
 import pytest
+
 from anydecision.core.policies import AbstentionPolicy
-from anydecision.uncertainty.abstention import AbstentionController, find_optimal_rejection_threshold
+from anydecision.uncertainty.abstention import (
+    AbstentionController,
+)
 from anydecision.uncertainty.entropy import compute_mutual_information, normalized_entropy
 from anydecision.uncertainty.ood import OODDetector
 
@@ -27,11 +30,15 @@ def test_abstention_policy_min_confidence():
     controller = AbstentionController(policy)
 
     # High confidence -> no abstain
-    abstain, reason = controller.evaluate(confidence=0.85, probabilities={"yes": 0.85, "no": 0.15}, calibrated_risk=0.15)
+    abstain, reason = controller.evaluate(
+        confidence=0.85, probabilities={"yes": 0.85, "no": 0.15}, calibrated_risk=0.15
+    )
     assert abstain is False
 
     # Low confidence -> abstain
-    abstain, reason = controller.evaluate(confidence=0.75, probabilities={"yes": 0.75, "no": 0.25}, calibrated_risk=0.25)
+    abstain, reason = controller.evaluate(
+        confidence=0.75, probabilities={"yes": 0.75, "no": 0.25}, calibrated_risk=0.25
+    )
     assert abstain is True
     assert "below_min" in str(reason)
 
@@ -41,11 +48,15 @@ def test_abstention_policy_target_error():
     controller = AbstentionController(policy)
 
     # Risk 0.02 <= 0.05 -> no abstain
-    abstain, _ = controller.evaluate(confidence=0.98, probabilities={"yes": 0.98, "no": 0.02}, calibrated_risk=0.02)
+    abstain, _ = controller.evaluate(
+        confidence=0.98, probabilities={"yes": 0.98, "no": 0.02}, calibrated_risk=0.02
+    )
     assert abstain is False
 
     # Risk 0.10 > 0.05 -> abstain
-    abstain, reason = controller.evaluate(confidence=0.90, probabilities={"yes": 0.90, "no": 0.10}, calibrated_risk=0.10)
+    abstain, reason = controller.evaluate(
+        confidence=0.90, probabilities={"yes": 0.90, "no": 0.10}, calibrated_risk=0.10
+    )
     assert abstain is True
 
 
@@ -87,4 +98,3 @@ def test_decision_probability_semantics_and_uncertainty():
     assert decision.raw_vocab_logprob is not None
     assert decision.model_token_probability is not None
     assert 0.0 <= decision.model_token_probability <= 1.0
-

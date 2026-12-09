@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
-from typing import List, Sequence
+
 import numpy as np
 from pydantic import BaseModel, Field
 
 
 class SequenceScoringMethod(str, Enum):
     """Supported aggregation schemes for multi-token sequences."""
+
     SUM = "sum"
     EXACT_JOINT = "exact_joint"
     MEAN = "mean"
@@ -19,6 +21,7 @@ class SequenceScoringMethod(str, Enum):
 
 class SequenceScoreResult(BaseModel):
     """Detailed score breakdown for a multi-token sequence."""
+
     joint_logprob: float = Field(
         description="Exact joint sequence log probability: sum_{t=1}^T log P(y_t | x, y_{<t})."
     )
@@ -35,7 +38,9 @@ class SequenceScoreResult(BaseModel):
         description="Method used to compute the effective score."
     )
     token_count: int = Field(description="Number of tokens evaluated in sequence.")
-    token_logprobs: List[float] = Field(default_factory=list, description="Per-token log probabilities.")
+    token_logprobs: list[float] = Field(
+        default_factory=list, description="Per-token log probabilities."
+    )
 
 
 class SequenceScorer:
@@ -79,7 +84,11 @@ class SequenceScorer:
         penalty = ((5.0 + n_tokens) / 6.0) ** self.length_penalty_alpha
         length_norm = sum_logp / penalty
 
-        if self.method in (SequenceScoringMethod.SUM, SequenceScoringMethod.EXACT_JOINT, SequenceScoringMethod.CONDITIONAL):
+        if self.method in (
+            SequenceScoringMethod.SUM,
+            SequenceScoringMethod.EXACT_JOINT,
+            SequenceScoringMethod.CONDITIONAL,
+        ):
             effective_score = sum_logp
         elif self.method == SequenceScoringMethod.MEAN:
             effective_score = mean_logp
@@ -102,12 +111,12 @@ class SequenceScorer:
         """Compute effective scalar score (log-domain) from token log-probabilities."""
         return self.score_sequence(token_logprobs).score
 
-    def score_batch(self, candidate_token_logprobs: List[Sequence[float]]) -> List[float]:
+    def score_batch(self, candidate_token_logprobs: list[Sequence[float]]) -> list[float]:
         """Score multiple candidate token sequences."""
         return [self.score_tokens(logp_seq) for logp_seq in candidate_token_logprobs]
 
     def score_batch_detailed(
-        self, candidate_token_logprobs: List[Sequence[float]]
-    ) -> List[SequenceScoreResult]:
+        self, candidate_token_logprobs: list[Sequence[float]]
+    ) -> list[SequenceScoreResult]:
         """Score multiple candidate token sequences returning detailed breakdowns."""
         return [self.score_sequence(logp_seq) for logp_seq in candidate_token_logprobs]

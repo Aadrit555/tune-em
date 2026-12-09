@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import math
 import os
-from pathlib import Path
 import struct
-from typing import Any, Dict, List, Optional, Tuple
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 from pydantic import BaseModel
 from rich.box import DOUBLE
@@ -23,7 +24,7 @@ from rich.table import Table
 from anydecision.core.engine import DecisionEngine
 
 # Authentic Doom entity type mappings (id Software Doom Bible / engine source)
-DOOM_ENTITY_DEFS: Dict[int, Dict[str, Any]] = {
+DOOM_ENTITY_DEFS: dict[int, dict[str, Any]] = {
     # Player spawns
     1: {"name": "Player 1 Start", "category": "player", "hp": 100, "threat": "NONE"},
     # Monsters
@@ -34,9 +35,21 @@ DOOM_ENTITY_DEFS: Dict[int, Dict[str, Any]] = {
     58: {"name": "Spectre", "category": "monster", "hp": 150, "threat": "MEDIUM", "dmg": 16},
     3006: {"name": "Lost Soul", "category": "monster", "hp": 60, "threat": "LOW", "dmg": 10},
     3005: {"name": "Cacodemon", "category": "monster", "hp": 400, "threat": "HIGH", "dmg": 22},
-    3003: {"name": "Baron of Hell", "category": "monster", "hp": 1000, "threat": "EXTREME", "dmg": 30},
+    3003: {
+        "name": "Baron of Hell",
+        "category": "monster",
+        "hp": 1000,
+        "threat": "EXTREME",
+        "dmg": 30,
+    },
     16: {"name": "Cyberdemon", "category": "monster", "hp": 4000, "threat": "LETHAL", "dmg": 50},
-    7: {"name": "Spider Mastermind", "category": "monster", "hp": 3000, "threat": "LETHAL", "dmg": 45},
+    7: {
+        "name": "Spider Mastermind",
+        "category": "monster",
+        "hp": 3000,
+        "threat": "LETHAL",
+        "dmg": 45,
+    },
     # Weapons
     2001: {"name": "Shotgun", "category": "weapon", "base_dmg": 80},
     2002: {"name": "Chaingun", "category": "weapon", "base_dmg": 65},
@@ -70,6 +83,7 @@ DEFAULT_WAD_SEARCH_PATHS = [
 
 class RealWadEntity(BaseModel):
     """A physical entity extracted from a real DOOM.WAD level."""
+
     type_id: int
     name: str
     category: str
@@ -85,13 +99,14 @@ class RealWadEntity(BaseModel):
 
 class RealDoomMap(BaseModel):
     """A fully parsed real map from Ultimate DOOM."""
+
     map_code: str
     title: str
-    player_spawn: Tuple[float, float]
-    monsters: List[RealWadEntity]
-    weapons: List[RealWadEntity]
-    pickups: List[RealWadEntity]
-    hazards: List[RealWadEntity]
+    player_spawn: tuple[float, float]
+    monsters: list[RealWadEntity]
+    weapons: list[RealWadEntity]
+    pickups: list[RealWadEntity]
+    hazards: list[RealWadEntity]
     total_entities: int
 
 
@@ -117,12 +132,12 @@ MAP_TITLES = {
 class UltimateDoomWadParser:
     """Extracts genuine level geometry, monster spawns, and items from DOOM.WAD."""
 
-    def __init__(self, wad_path: Optional[str] = None) -> None:
+    def __init__(self, wad_path: str | None = None) -> None:
         self.wad_path = self._resolve_wad_path(wad_path)
-        self.directory: Dict[str, Tuple[int, int]] = {}
+        self.directory: dict[str, tuple[int, int]] = {}
         self._load_wad_directory()
 
-    def _resolve_wad_path(self, path: Optional[str]) -> str:
+    def _resolve_wad_path(self, path: str | None) -> str:
         if path:
             if os.path.exists(path):
                 return path
@@ -146,7 +161,7 @@ class UltimateDoomWadParser:
                 clean_name = name.rstrip(b"\x00").decode("latin-1")
                 self.directory[clean_name] = (pos, size)
 
-    def list_maps(self) -> List[str]:
+    def list_maps(self) -> list[str]:
         """List all valid maps present in this WAD (e.g. E1M1 through E4M9)."""
         maps = []
         for name in sorted(self.directory.keys()):
@@ -196,7 +211,7 @@ class UltimateDoomWadParser:
         num_things = len(data) // 10
         player_x, player_y = 0.0, 0.0
 
-        raw_entities: List[Tuple[int, int, float, float, int]] = []
+        raw_entities: list[tuple[int, int, float, float, int]] = []
         for j in range(num_things):
             x, y, angle, type_id, flags = struct.unpack("<hhhhh", data[j * 10 : (j + 1) * 10])
 
@@ -213,13 +228,15 @@ class UltimateDoomWadParser:
 
             raw_entities.append((type_id, flags, float(x), float(y), angle))
 
-        monsters: List[RealWadEntity] = []
-        weapons: List[RealWadEntity] = []
-        pickups: List[RealWadEntity] = []
-        hazards: List[RealWadEntity] = []
+        monsters: list[RealWadEntity] = []
+        weapons: list[RealWadEntity] = []
+        pickups: list[RealWadEntity] = []
+        hazards: list[RealWadEntity] = []
 
         for tid, flg, x, y, ang in raw_entities:
-            dist = math.sqrt((x - player_x) ** 2 + (y - player_y) ** 2) / 32.0  # Convert map units to meters
+            dist = (
+                math.sqrt((x - player_x) ** 2 + (y - player_y) ** 2) / 32.0
+            )  # Convert map units to meters
             info = DOOM_ENTITY_DEFS.get(tid, None)
             if not info:
                 continue
@@ -273,6 +290,7 @@ class RealDoomScoreReport(BaseModel):
     when the engine run met its victory criterion, else "EPISODE END") —
     NOT a claim of full level clearance (exit-switch state is not tracked).
     """
+
     map_code: str
     map_title: str
     skill_level: str
@@ -289,7 +307,7 @@ class RealDoomScoreReport(BaseModel):
     throughput_decisions_per_sec: float
     accumulated_expected_utility: float
     status: str
-    telemetry_log: List[str]
+    telemetry_log: list[str]
 
 
 class RealDoomEvaluator:
@@ -300,14 +318,14 @@ class RealDoomEvaluator:
         engine: DecisionEngine,
         map_code: str = "E1M1",
         skill_level: int = 3,
-        wad_path: Optional[str] = None,
+        wad_path: str | None = None,
         render_console: bool = True,
         num_episodes: int = 1,
         max_steps_per_episode: int = 400,
-        seed: Optional[int] = None,
+        seed: int | None = None,
         observation_mode: str = "HYBRID",
         policy: str = "anydecision",
-        output_path: Optional[str] = None,
+        output_path: str | None = None,
     ) -> RealDoomScoreReport:
         console = Console() if render_console else None
         try:
@@ -331,12 +349,22 @@ class RealDoomEvaluator:
         skill_str = skill_names.get(skill_level, "Hurt Me Plenty")
 
         if console:
-            console.print("\n[bold red]========================================================================[/bold red]")
-            console.print(f"[bold red]   ULTIMATE DOOM IWAD ENGINE - REAL LEVEL EVALUATOR: {doom_map.title.upper()} [/bold red]")
+            console.print(
+                "\n[bold red]========================================================================[/bold red]"
+            )
+            console.print(
+                f"[bold red]   ULTIMATE DOOM IWAD ENGINE - REAL LEVEL EVALUATOR: {doom_map.title.upper()} [/bold red]"
+            )
             console.print(f"[bold white]   WAD Source: {parser.wad_path}[/bold white]")
-            console.print(f"[bold yellow]   Skill Level: {skill_str} | Total WAD Entities: {doom_map.total_entities}[/bold yellow]")
-            console.print(f"[bold white]   Hostiles: {len(doom_map.monsters)} | Pickups: {len(doom_map.pickups)} | Barrels: {len(doom_map.hazards)}[/bold white]")
-            console.print("[bold red]========================================================================[/bold red]\n")
+            console.print(
+                f"[bold yellow]   Skill Level: {skill_str} | Total WAD Entities: {doom_map.total_entities}[/bold yellow]"
+            )
+            console.print(
+                f"[bold white]   Hostiles: {len(doom_map.monsters)} | Pickups: {len(doom_map.pickups)} | Barrels: {len(doom_map.hazards)}[/bold white]"
+            )
+            console.print(
+                "[bold red]========================================================================[/bold red]\n"
+            )
 
         # REAL evaluation: the WAD census above is the genuine initial state.
         # All combat dynamics from here on come from the live ViZDoom engine
@@ -410,9 +438,15 @@ class RealDoomEvaluator:
         )
 
         if console:
-            console.print("\n[bold red]========================================================================[/bold red]")
-            console.print(f"[bold red]             ULTIMATE DOOM END-OF-LEVEL SCORECARD: {doom_map.map_code} [/bold red]")
-            console.print("[bold red]========================================================================[/bold red]")
+            console.print(
+                "\n[bold red]========================================================================[/bold red]"
+            )
+            console.print(
+                f"[bold red]             ULTIMATE DOOM END-OF-LEVEL SCORECARD: {doom_map.map_code} [/bold red]"
+            )
+            console.print(
+                "[bold red]========================================================================[/bold red]"
+            )
 
             score_table = Table(box=DOUBLE)
             score_table.add_column("Score Metric", style="bold white")

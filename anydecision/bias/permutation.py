@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import itertools
-import math
 import random
-from typing import Dict, List, Sequence, Tuple
+from collections.abc import Sequence
+
 import numpy as np
 
 
@@ -13,7 +12,7 @@ def generate_permutations(
     items: Sequence[str],
     max_permutations: int = 4,
     seed: int = 42,
-) -> List[List[str]]:
+) -> list[list[str]]:
     """Generate deterministic permutations of candidate items.
 
     Always includes:
@@ -27,7 +26,7 @@ def generate_permutations(
         return [list(items)]
 
     items_list = list(items)
-    permutations: List[List[str]] = [items_list.copy()]
+    permutations: list[list[str]] = [items_list.copy()]
 
     # 1. Reverse
     rev = list(reversed(items_list))
@@ -59,9 +58,9 @@ def generate_permutations(
 
 
 def compute_permutation_invariance_metrics(
-    permutation_distributions: List[Dict[str, float]],
-    option_keys: List[str],
-) -> Dict[str, float]:
+    permutation_distributions: list[dict[str, float]],
+    option_keys: list[str],
+) -> dict[str, float]:
     """Compute quantitative sensitivity and bias metrics across option permutations.
 
     Args:
@@ -90,7 +89,7 @@ def compute_permutation_invariance_metrics(
 
     # Matrix: [m, k]
     prob_matrix = np.zeros((m, k), dtype=np.float64)
-    winners: List[str] = []
+    winners: list[str] = []
 
     for i, dist in enumerate(permutation_distributions):
         row = [dist.get(opt, 0.0) for opt in option_keys]
@@ -100,6 +99,7 @@ def compute_permutation_invariance_metrics(
 
     # Modal winner agreement
     from collections import Counter
+
     counts = Counter(winners)
     most_common_count = counts.most_common(1)[0][1]
     agreement = float(most_common_count / m)
@@ -129,4 +129,3 @@ def compute_permutation_invariance_metrics(
         "rank_stability": rank_stability,
         "position_bias_score": position_bias_score,
     }
-

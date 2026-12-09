@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
+
 import numpy as np
 
 from anydecision.backends.base import BaseBackend, ModelMetadata
@@ -11,8 +12,8 @@ from anydecision.scoring.candidate_tokenizer import (
     tokenize_candidate_set,
 )
 from anydecision.scoring.sequence import (
-    SequenceScoreResult,
     SequenceScorer,
+    SequenceScoreResult,
     SequenceScoringMethod,
 )
 
@@ -34,6 +35,7 @@ class VLLMBackend(BaseBackend):
         self.model_name = model_name_or_path
         try:
             from vllm import LLM, SamplingParams
+
             self._SamplingParams = SamplingParams
             self.llm = LLM(
                 model=model_name_or_path,
@@ -41,11 +43,11 @@ class VLLMBackend(BaseBackend):
                 gpu_memory_utilization=gpu_memory_utilization,
                 **kwargs,
             )
-        except ImportError:
+        except ImportError as err:
             raise ImportError(
                 "vLLM is not installed. To use the vLLM backend, install it via: "
                 "pip install 'anydecision[vllm]' or pip install vllm"
-            )
+            ) from err
 
     def get_metadata(self) -> ModelMetadata:
         return ModelMetadata(
@@ -73,7 +75,7 @@ class VLLMBackend(BaseBackend):
     def requires_sequence_scoring(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
     ) -> bool:
         """Check whether any candidate encodes to more than 1 token in the context of the prompt."""
         tokenizer = self.llm.get_tokenizer()
@@ -82,8 +84,8 @@ class VLLMBackend(BaseBackend):
     def next_token_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, float]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, float]:
         if self.requires_sequence_scoring(prompt, candidate_strings):
             return self.sequence_logprobs(prompt, candidate_strings)
 
@@ -96,11 +98,11 @@ class VLLMBackend(BaseBackend):
         outputs = self.llm.generate([prompt], sampling_params, use_tqdm=False)
         first_token_logprobs = outputs[0].outputs[0].logprobs[0]
 
-        candidate_scores: Dict[str, float] = {}
+        candidate_scores: dict[str, float] = {}
         for key, text in candidate_strings.items():
             clean_text = text.strip()
             matched_lp = -1e9
-            for tid, lp_obj in first_token_logprobs.items():
+            for _tid, lp_obj in first_token_logprobs.items():
                 if lp_obj.decoded_token and lp_obj.decoded_token.strip() == clean_text:
                     matched_lp = max(matched_lp, float(lp_obj.logprob))
             candidate_scores[key] = matched_lp
@@ -116,14 +118,14 @@ class VLLMBackend(BaseBackend):
         log_z = max_s + np.log(np.sum(np.exp(scores - max_s)))
         norm_scores = scores - log_z
 
-        return {k: float(s) for k, s in zip(keys, norm_scores)}
+        return {k: float(s) for k, s in zip(keys, norm_scores, strict=False)}
 
     def sequence_logprobs_detailed(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Sequence logprobs via prompt logprobs with detailed breakdown.
 
         Exact where the expected token appears in vLLM's returned top-k.
@@ -151,9 +153,9 @@ class VLLMBackend(BaseBackend):
         )
         outputs = self.llm.generate(full_prompts, sampling_params, use_tqdm=False)
 
-        score_breakdowns: Dict[str, SequenceScoreResult] = {}
-        approximated: List[str] = []
-        for (key, _), out in zip(candidate_items, outputs):
+        score_breakdowns: dict[str, SequenceScoreResult] = {}
+        approximated: list[str] = []
+        for (key, _), out in zip(candidate_items, outputs, strict=False):
             info = tokens_info[key]
             p_logprobs = out.prompt_logprobs
             expected_ids = info.candidate_token_ids
@@ -163,7 +165,7 @@ class VLLMBackend(BaseBackend):
                 approximated.append(key)
                 continue
 
-            token_lps: List[float] = []
+            token_lps: list[float] = []
             token_approx = False
             for idx, expected_tid in enumerate(expected_ids):
                 pos = info.prompt_token_count + idx
@@ -179,7 +181,9 @@ class VLLMBackend(BaseBackend):
                     # Token outside top-k logprobs:
                     # By definition, P(token) <= min(P(k) in top-k).
                     # We bound this conservative estimate without inventing arbitrary offsets.
-                    lowest_lp = min(float(lp.logprob) for lp in lp_dict.values()) if lp_dict else -20.0
+                    lowest_lp = (
+                        min(float(lp.logprob) for lp in lp_dict.values()) if lp_dict else -20.0
+                    )
                     token_lps.append(min(lowest_lp, -20.0))
                     token_approx = True
 
@@ -194,11 +198,13 @@ class VLLMBackend(BaseBackend):
         norm_scores = scores - log_z
 
         return {
-            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores)},
+            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores, strict=False)},
             "candidate_scores": score_breakdowns,
             "joint_logprobs": {k: score_breakdowns[k].joint_logprob for k in keys},
             "mean_logprobs": {k: score_breakdowns[k].mean_logprob for k in keys},
-            "length_normalized_scores": {k: score_breakdowns[k].length_normalized_score for k in keys},
+            "length_normalized_scores": {
+                k: score_breakdowns[k].length_normalized_score for k in keys
+            },
             "token_infos": tokens_info,
             "scoring_method": scorer.method.value,
             "approximated": approximated,
@@ -207,8 +213,8 @@ class VLLMBackend(BaseBackend):
     def sequence_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         res = self.sequence_logprobs_detailed(prompt, candidate_strings, scoring_method)
         return res["conditional_logprobs"]

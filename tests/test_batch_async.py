@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+
 from anydecision import DecisionEngine, Question
 from anydecision.core.types import DecisionLevel
 
@@ -20,10 +21,7 @@ async def test_async_decide():
 @pytest.mark.asyncio
 async def test_async_batch_decide():
     engine = DecisionEngine(model="mock")
-    questions = [
-        Question.binary(f"Item {i} is approved?")
-        for i in range(5)
-    ]
+    questions = [Question.binary(f"Item {i} is approved?") for i in range(5)]
     results = await engine.async_batch_decide(questions)
     assert len(results) == 5
     for r in results:
@@ -32,10 +30,7 @@ async def test_async_batch_decide():
 
 def test_synchronous_batch_decide():
     engine = DecisionEngine(model="mock")
-    questions = [
-        Question.choice(f"Topic {i}", ["billing", "tech", "sales"])
-        for i in range(4)
-    ]
+    questions = [Question.choice(f"Topic {i}", ["billing", "tech", "sales"]) for i in range(4)]
     results = engine.batch_decide(questions)
     assert len(results) == 4
     for r in results:
@@ -69,7 +64,9 @@ def test_batch_decide_numerical_parity_with_individual_decide():
 
     assert len(batch_decisions) == len(individual_decisions)
 
-    for idx, (ind_dec, batch_dec) in enumerate(zip(individual_decisions, batch_decisions)):
+    for idx, (ind_dec, batch_dec) in enumerate(
+        zip(individual_decisions, batch_decisions, strict=False)
+    ):
         assert ind_dec.answer == batch_dec.answer
         assert np.isclose(ind_dec.confidence, batch_dec.confidence, atol=1e-5)
         assert np.isclose(ind_dec.uncertainty, batch_dec.uncertainty, atol=1e-5)
@@ -80,7 +77,9 @@ def test_batch_decide_numerical_parity_with_individual_decide():
                 ind_dec.probabilities[k],
                 batch_dec.probabilities[k],
                 atol=1e-5,
-            ), f"Mismatch at item {idx}, option {k}: {ind_dec.probabilities[k]} vs {batch_dec.probabilities[k]}"
+            ), (
+                f"Mismatch at item {idx}, option {k}: {ind_dec.probabilities[k]} vs {batch_dec.probabilities[k]}"
+            )
 
 
 def test_batch_decide_ordering_invariance():

@@ -38,7 +38,7 @@ import time
 from collections import Counter
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -53,6 +53,7 @@ from anydecision.theory.utility import UtilityMatrix
 
 try:
     import vizdoom as vzd
+
     VIZDOOM_AVAILABLE = True
 except ImportError:
     vzd = None  # type: ignore[assignment]
@@ -83,7 +84,7 @@ class PolicyKind(str, Enum):
 
 # Scenario-defined victory predicates (explicit per scenario; no universal
 # "positive reward = victory" rule). Each entry documents its criterion.
-VICTORY_CRITERIA: Dict[str, str] = {
+VICTORY_CRITERIA: dict[str, str] = {
     "basic": "kills > 0 (single-monster elimination objective)",
     "simpler_basic": "kills > 0 (single-monster elimination objective)",
     "rocket_basic": "kills > 0 (single-monster elimination objective)",
@@ -100,8 +101,14 @@ VICTORY_CRITERIA: Dict[str, str] = {
 }
 
 COMBAT_SCENARIOS = {
-    "basic", "simpler_basic", "rocket_basic", "defend_the_center",
-    "defend_the_line", "deadly_corridor", "cig", "deathmatch",
+    "basic",
+    "simpler_basic",
+    "rocket_basic",
+    "defend_the_center",
+    "defend_the_line",
+    "deadly_corridor",
+    "cig",
+    "deathmatch",
     "arena300",
 }
 
@@ -111,9 +118,16 @@ def victory_criterion_for(scenario: str) -> str:
     key = scenario.lower()
     if key in VICTORY_CRITERIA:
         return VICTORY_CRITERIA[key]
-    if key.startswith("e1m") or key.startswith("e2m") or key.startswith("e3m") or key.startswith("e4m"):
+    if (
+        key.startswith("e1m")
+        or key.startswith("e2m")
+        or key.startswith("e3m")
+        or key.startswith("e4m")
+    ):
         return "kills > 0 or survived without death (WAD-map proxy; exit-switch state not tracked)"
-    return "kills > 0 or survived without death (default proxy; scenario has no registered criterion)"
+    return (
+        "kills > 0 or survived without death (default proxy; scenario has no registered criterion)"
+    )
 
 
 def is_victory(scenario: str, kills: int, died: bool) -> bool:
@@ -162,21 +176,21 @@ class ViZDoomScoreReport(BaseModel):
     p95_latency_ms: float = 0.0
     p99_latency_ms: float = 0.0
     decisions_per_sec: float = 0.0
-    action_distribution: Dict[str, int] = Field(default_factory=dict)
-    compute_path_distribution: Dict[str, int] = Field(default_factory=dict)
-    seed: Optional[int] = None
+    action_distribution: dict[str, int] = Field(default_factory=dict)
+    compute_path_distribution: dict[str, int] = Field(default_factory=dict)
+    seed: int | None = None
     backend: str = "unknown"
     model: str = "unknown"
     model_revision: str = "main"
-    commit: Optional[str] = None
+    commit: str | None = None
     timestamp: str = ""
-    telemetry_log: List[str] = Field(default_factory=list)
-    trajectory: List[Dict[str, Any]] = Field(
+    telemetry_log: list[str] = Field(default_factory=list)
+    trajectory: list[dict[str, Any]] = Field(
         default_factory=list,
         description="Per-step sensor/action/reward records (only when record_trajectory=True).",
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Machine-readable benchmark artifact dict."""
         return self.model_dump()
 
@@ -188,7 +202,7 @@ class ViZDoomScoreReport(BaseModel):
         return out
 
 
-def _git_commit() -> Optional[str]:
+def _git_commit() -> str | None:
     try:
         return subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL, text=True
@@ -197,7 +211,7 @@ def _git_commit() -> Optional[str]:
         return None
 
 
-def _percentile(values: List[float], q: float) -> float:
+def _percentile(values: list[float], q: float) -> float:
     if not values:
         return 0.0
     return float(np.percentile(np.array(values, dtype=float), q))
@@ -225,85 +239,130 @@ _FALLBACK_SAFE_ACTION = "TACTICAL_RETREAT"
 
 
 def build_tactical_utility_matrix(
-    action_names: List[str], scenarios: Optional[List[str]] = None
+    action_names: list[str], scenarios: list[str] | None = None
 ) -> UtilityMatrix:
     """Shared explicit utility grid mapping tactical actions to hypothesis states."""
     states = scenarios or list(TACTICAL_SCENARIOS)
-    grid: Dict[str, Dict[str, float]] = {
+    grid: dict[str, dict[str, float]] = {
         "PRECISION_ATTACK": {
-            "danger_melee_rush": 20.0, "target_locked_fire": 95.0,
-            "target_flank_left": -40.0, "target_flank_right": -40.0,
-            "target_behind": -50.0, "tactical_search_patrol": -50.0,
+            "danger_melee_rush": 20.0,
+            "target_locked_fire": 95.0,
+            "target_flank_left": -40.0,
+            "target_flank_right": -40.0,
+            "target_behind": -50.0,
+            "tactical_search_patrol": -50.0,
         },
         "KITE_AND_FIRE": {
-            "danger_melee_rush": 95.0, "target_locked_fire": 50.0,
-            "target_flank_left": 10.0, "target_flank_right": 10.0,
-            "target_behind": -30.0, "tactical_search_patrol": -20.0,
+            "danger_melee_rush": 95.0,
+            "target_locked_fire": 50.0,
+            "target_flank_left": 10.0,
+            "target_flank_right": 10.0,
+            "target_behind": -30.0,
+            "tactical_search_patrol": -20.0,
         },
         "CIRCLE_STRAFE_LEFT": {
-            "danger_melee_rush": 85.0, "target_locked_fire": 45.0,
-            "target_flank_left": 20.0, "target_flank_right": 75.0,
-            "target_behind": 10.0, "tactical_search_patrol": 10.0,
+            "danger_melee_rush": 85.0,
+            "target_locked_fire": 45.0,
+            "target_flank_left": 20.0,
+            "target_flank_right": 75.0,
+            "target_behind": 10.0,
+            "tactical_search_patrol": 10.0,
         },
         "CIRCLE_STRAFE_RIGHT": {
-            "danger_melee_rush": 85.0, "target_locked_fire": 45.0,
-            "target_flank_left": 75.0, "target_flank_right": 20.0,
-            "target_behind": 10.0, "tactical_search_patrol": 10.0,
+            "danger_melee_rush": 85.0,
+            "target_locked_fire": 45.0,
+            "target_flank_left": 75.0,
+            "target_flank_right": 20.0,
+            "target_behind": 10.0,
+            "tactical_search_patrol": 10.0,
         },
         "DODGE_STRAFE_LEFT": {
-            "danger_melee_rush": 75.0, "target_locked_fire": 10.0,
-            "target_flank_left": 30.0, "target_flank_right": 70.0,
-            "target_behind": 40.0, "tactical_search_patrol": 20.0,
+            "danger_melee_rush": 75.0,
+            "target_locked_fire": 10.0,
+            "target_flank_left": 30.0,
+            "target_flank_right": 70.0,
+            "target_behind": 40.0,
+            "tactical_search_patrol": 20.0,
         },
         "DODGE_STRAFE_RIGHT": {
-            "danger_melee_rush": 75.0, "target_locked_fire": 10.0,
-            "target_flank_left": 70.0, "target_flank_right": 30.0,
-            "target_behind": 40.0, "tactical_search_patrol": 20.0,
+            "danger_melee_rush": 75.0,
+            "target_locked_fire": 10.0,
+            "target_flank_left": 70.0,
+            "target_flank_right": 30.0,
+            "target_behind": 40.0,
+            "tactical_search_patrol": 20.0,
         },
         "TACTICAL_RETREAT": {
-            "danger_melee_rush": 70.0, "target_locked_fire": 0.0,
-            "target_flank_left": 10.0, "target_flank_right": 10.0,
-            "target_behind": 0.0, "tactical_search_patrol": 0.0,
+            "danger_melee_rush": 70.0,
+            "target_locked_fire": 0.0,
+            "target_flank_left": 10.0,
+            "target_flank_right": 10.0,
+            "target_behind": 0.0,
+            "tactical_search_patrol": 0.0,
         },
         "TACTICAL_ADVANCE": {
-            "danger_melee_rush": -40.0, "target_locked_fire": 30.0,
-            "target_flank_left": 10.0, "target_flank_right": 10.0,
-            "target_behind": 10.0, "tactical_search_patrol": 75.0,
+            "danger_melee_rush": -40.0,
+            "target_locked_fire": 30.0,
+            "target_flank_left": 10.0,
+            "target_flank_right": 10.0,
+            "target_behind": 10.0,
+            "tactical_search_patrol": 75.0,
         },
         "ASSAULT_ADVANCE": {
-            "danger_melee_rush": -30.0, "target_locked_fire": 75.0,
-            "target_flank_left": -20.0, "target_flank_right": -20.0,
-            "target_behind": -30.0, "tactical_search_patrol": 15.0,
+            "danger_melee_rush": -30.0,
+            "target_locked_fire": 75.0,
+            "target_flank_left": -20.0,
+            "target_flank_right": -20.0,
+            "target_behind": -30.0,
+            "tactical_search_patrol": 15.0,
         },
         "SNAP_TURN_LEFT": {
-            "danger_melee_rush": 20.0, "target_locked_fire": -25.0,
-            "target_flank_left": 90.0, "target_flank_right": -35.0,
-            "target_behind": 80.0, "tactical_search_patrol": 30.0,
+            "danger_melee_rush": 20.0,
+            "target_locked_fire": -25.0,
+            "target_flank_left": 90.0,
+            "target_flank_right": -35.0,
+            "target_behind": 80.0,
+            "tactical_search_patrol": 30.0,
         },
         "SNAP_TURN_RIGHT": {
-            "danger_melee_rush": 20.0, "target_locked_fire": -25.0,
-            "target_flank_left": -35.0, "target_flank_right": 90.0,
-            "target_behind": 80.0, "tactical_search_patrol": 50.0,
+            "danger_melee_rush": 20.0,
+            "target_locked_fire": -25.0,
+            "target_flank_left": -35.0,
+            "target_flank_right": 90.0,
+            "target_behind": 80.0,
+            "tactical_search_patrol": 50.0,
         },
         "TRACKING_FIRE_LEFT": {
-            "danger_melee_rush": 30.0, "target_locked_fire": 30.0,
-            "target_flank_left": 80.0, "target_flank_right": -25.0,
-            "target_behind": 60.0, "tactical_search_patrol": 20.0,
+            "danger_melee_rush": 30.0,
+            "target_locked_fire": 30.0,
+            "target_flank_left": 80.0,
+            "target_flank_right": -25.0,
+            "target_behind": 60.0,
+            "tactical_search_patrol": 20.0,
         },
         "TRACKING_FIRE_RIGHT": {
-            "danger_melee_rush": 30.0, "target_locked_fire": 30.0,
-            "target_flank_left": -25.0, "target_flank_right": 80.0,
-            "target_behind": 60.0, "tactical_search_patrol": 20.0,
+            "danger_melee_rush": 30.0,
+            "target_locked_fire": 30.0,
+            "target_flank_left": -25.0,
+            "target_flank_right": 80.0,
+            "target_behind": 60.0,
+            "tactical_search_patrol": 20.0,
         },
         "PATROL_LEFT": {
-            "danger_melee_rush": 50.0, "target_locked_fire": -20.0,
-            "target_flank_left": 40.0, "target_flank_right": 40.0,
-            "target_behind": 60.0, "tactical_search_patrol": 80.0,
+            "danger_melee_rush": 50.0,
+            "target_locked_fire": -20.0,
+            "target_flank_left": 40.0,
+            "target_flank_right": 40.0,
+            "target_behind": 60.0,
+            "tactical_search_patrol": 80.0,
         },
         "PATROL_RIGHT": {
-            "danger_melee_rush": 50.0, "target_locked_fire": -20.0,
-            "target_flank_left": 40.0, "target_flank_right": 40.0,
-            "target_behind": 60.0, "tactical_search_patrol": 80.0,
+            "danger_melee_rush": 50.0,
+            "target_locked_fire": -20.0,
+            "target_flank_left": 40.0,
+            "target_flank_right": 40.0,
+            "target_behind": 60.0,
+            "tactical_search_patrol": 80.0,
         },
     }
     matrix = {a: grid.get(a, {s: 0.0 for s in states}) for a in action_names}
@@ -313,24 +372,66 @@ def build_tactical_utility_matrix(
 # Hostile bestiary (Doom actor names that can harm the player). Targeting uses
 # this allowlist: anything else (ammo, weapons, decorations, corpses, puffs)
 # is NEVER aimed at. Unknown labels are reported, not targeted.
-HOSTILE_BESTIARY = frozenset({
-    "Zombieman", "ShotgunGuy", "HeavyWeaponDude", "Chaingunner",
-    "Imp", "DoomImp", "Demon", "Spectre",
-    "LostSoul", "Cacodemon", "HellKnight", "BaronOfHell", "Arachnotron",
-    "PainElemental", "Revenant", "Mancubus", "Archvile", "SpiderMastermind",
-    "Cyberdemon", "WolfensteinSS", "CommanderKeen",
-})
+HOSTILE_BESTIARY = frozenset(
+    {
+        "Zombieman",
+        "ShotgunGuy",
+        "HeavyWeaponDude",
+        "Chaingunner",
+        "Imp",
+        "DoomImp",
+        "Demon",
+        "Spectre",
+        "LostSoul",
+        "Cacodemon",
+        "HellKnight",
+        "BaronOfHell",
+        "Arachnotron",
+        "PainElemental",
+        "Revenant",
+        "Mancubus",
+        "Archvile",
+        "SpiderMastermind",
+        "Cyberdemon",
+        "WolfensteinSS",
+        "CommanderKeen",
+    }
+)
 
 # Known non-hostiles, kept for honest telemetry (visible but never targeted).
-ITEM_DECOR_NAMES = frozenset({
-    "DoomPlayer", "BulletPuff", "Blood", "TeleportFog",
-    "Clip", "ClipBox", "Shell", "ShellBox", "RocketAmmo", "RocketBox",
-    "Cell", "CellPack", "Backpack",
-    "Stimpack", "Medikit", "SoulSphere", "HealthBonus", "ArmorBonus",
-    "GreenArmor", "BlueArmor", "MegaArmor",
-    "Shotgun", "SuperShotgun", "Chaingun", "RocketLauncher", "PlasmaRifle",
-    "BFG9000", "Chainsaw", "MarineChainsawVzd",
-})
+ITEM_DECOR_NAMES = frozenset(
+    {
+        "DoomPlayer",
+        "BulletPuff",
+        "Blood",
+        "TeleportFog",
+        "Clip",
+        "ClipBox",
+        "Shell",
+        "ShellBox",
+        "RocketAmmo",
+        "RocketBox",
+        "Cell",
+        "CellPack",
+        "Backpack",
+        "Stimpack",
+        "Medikit",
+        "SoulSphere",
+        "HealthBonus",
+        "ArmorBonus",
+        "GreenArmor",
+        "BlueArmor",
+        "MegaArmor",
+        "Shotgun",
+        "SuperShotgun",
+        "Chaingun",
+        "RocketLauncher",
+        "PlasmaRifle",
+        "BFG9000",
+        "Chainsaw",
+        "MarineChainsawVzd",
+    }
+)
 
 
 def _is_hostile_label(name: str) -> bool:
@@ -350,16 +451,22 @@ RADAR_BEARING_DEG = 10.0  # radar bearing above this turns toward the threat
 # target_offset_x is normalized by half screen width so features are
 # resolution-invariant.
 FEATURE_ORDER = [
-    "health", "armor", "ammo",
-    "visible_hostiles", "crosshair_locked", "target_offset_x",
-    "radar_hostiles", "nearest_dist", "nearest_rel_deg",
+    "health",
+    "armor",
+    "ammo",
+    "visible_hostiles",
+    "crosshair_locked",
+    "target_offset_x",
+    "radar_hostiles",
+    "nearest_dist",
+    "nearest_rel_deg",
 ]
 
 
-def features_from_detail(detail: Dict[str, Any]) -> List[float]:
+def features_from_detail(detail: dict[str, Any]) -> list[float]:
     """Numeric feature vector in FEATURE_ORDER (booleans -> 0.0/1.0, None -> sentinel)."""
     width = float(detail.get("screen_width") or 800.0)
-    vals: List[float] = []
+    vals: list[float] = []
     for key in FEATURE_ORDER:
         v = detail.get(key)
         if v is None:
@@ -372,7 +479,7 @@ def features_from_detail(detail: Dict[str, Any]) -> List[float]:
             vals.append(float(v))
     # Normalize roughly to unit-ish ranges for stable MLP training.
     scales = [100.0, 100.0, 50.0, 4.0, 1.0, 1.0, 4.0, 1000.0, 180.0]
-    return [v / s for v, s in zip(vals, scales)]
+    return [v / s for v, s in zip(vals, scales, strict=False)]
 
 
 def extract_observation(
@@ -381,7 +488,7 @@ def extract_observation(
     mode: ObservationMode,
     episode: int,
     step: int,
-) -> Tuple[str, Dict[str, Any]]:
+) -> tuple[str, dict[str, Any]]:
     """Build a structured observation prompt from the live game state.
 
     STATE mode uses privileged variables + object world coordinates.
@@ -397,9 +504,9 @@ def extract_observation(
     screen_width = game.get_screen_width() or 320
     screen_center = screen_width / 2.0
     detail_screen_width = float(screen_width)
-    unknown_labels: List[str] = []
+    unknown_labels: list[str] = []
     vis_monsters = []
-    for lbl in (state.labels or []):
+    for lbl in state.labels or []:
         if _is_hostile_label(lbl.object_name):
             vis_monsters.append(lbl)
         elif lbl.object_name not in ITEM_DECOR_NAMES and not lbl.object_name.startswith("Dead"):
@@ -417,10 +524,14 @@ def extract_observation(
         vis_target_name = primary.object_name
         vis_target_size = float(primary.width * primary.height)
         target_offset_x = (primary.x + primary.width / 2.0) - screen_center
-        target_in_crosshair = abs(target_offset_x) / max(1.0, float(screen_width)) <= CROSSHAIR_LOCK_RATIO
+        target_in_crosshair = (
+            abs(target_offset_x) / max(1.0, float(screen_width)) <= CROSSHAIR_LOCK_RATIO
+        )
 
-    detail: Dict[str, Any] = {
-        "health": health, "armor": armor, "ammo": ammo,
+    detail: dict[str, Any] = {
+        "health": health,
+        "armor": armor,
+        "ammo": ammo,
         "visible_hostiles": len(vis_monsters),
         "unknown_labels": unknown_labels,
         "crosshair_locked": target_in_crosshair,
@@ -431,7 +542,7 @@ def extract_observation(
     }
 
     if mode in (ObservationMode.STATE, ObservationMode.HYBRID):
-        hostiles: List[Dict[str, Any]] = []
+        hostiles: list[dict[str, Any]] = []
         if state.objects:
             players = [o for o in state.objects if o.name == "DoomPlayer"]
             if players:
@@ -452,7 +563,8 @@ def extract_observation(
         if hostiles:
             nearest = hostiles[0]
             detail.update(
-                nearest_name=nearest["name"], nearest_dist=nearest["dist"],
+                nearest_name=nearest["name"],
+                nearest_dist=nearest["dist"],
                 nearest_rel_deg=nearest["rel_deg"],
             )
         prompt = (
@@ -483,7 +595,7 @@ def extract_observation(
     return prompt, detail
 
 
-def scripted_baseline_action(detail: Dict[str, Any]) -> str:
+def scripted_baseline_action(detail: dict[str, Any]) -> str:
     """Labeled scripted heuristic baseline (not a learned policy).
 
     Fires while acquiring (circle-strafe toward the threat) instead of dry
@@ -525,12 +637,12 @@ class ViZDoomDecisionRunner:
 
     @staticmethod
     def run_simulation(
-        engine: Optional[DecisionEngine] = None,
+        engine: DecisionEngine | None = None,
         scenario: str = "basic",
         num_episodes: int = 3,
-        wad_path: Optional[str] = None,
+        wad_path: str | None = None,
         skill: int = 4,
-        max_steps_per_episode: Optional[int] = None,
+        max_steps_per_episode: int | None = None,
         frame_skip: int = 4,
         attack_frame_skip: int = 4,
         low_ammo_threshold: int = 8,
@@ -539,19 +651,17 @@ class ViZDoomDecisionRunner:
         render_console: bool = True,
         observation_mode: str = "HYBRID",
         policy: str = "anydecision",
-        seed: Optional[int] = None,
-        min_confidence: Optional[float] = None,
-        output_path: Optional[str] = None,
-        utility_matrix: Optional[UtilityMatrix] = None,
+        seed: int | None = None,
+        min_confidence: float | None = None,
+        output_path: str | None = None,
+        utility_matrix: UtilityMatrix | None = None,
         record_trajectory: bool = False,
-        estimator_path: Optional[str] = None,
+        estimator_path: str | None = None,
         hold_open: bool = False,
         screen_resolution: str = "1024x768",
     ) -> ViZDoomScoreReport:
         if not VIZDOOM_AVAILABLE:
-            raise ImportError(
-                "ViZDoom is not installed. Install it via 'pip install vizdoom'."
-            )
+            raise ImportError("ViZDoom is not installed. Install it via 'pip install vizdoom'.")
         mode = ObservationMode(str(observation_mode).upper())
         policy_kind = PolicyKind(str(policy).lower())
         if engine is None and policy_kind == PolicyKind.ANYDECISION:
@@ -560,7 +670,9 @@ class ViZDoomDecisionRunner:
         if policy_kind == PolicyKind.LEARNED:
             from anydecision.games.doom_estimator import DoomEstimator
 
-            default_est = Path(__file__).resolve().parents[2] / "artifacts" / "doom_estimator_vision.npz"
+            default_est = (
+                Path(__file__).resolve().parents[2] / "artifacts" / "doom_estimator_vision.npz"
+            )
             estimator = DoomEstimator(estimator_path or str(default_est))
         if seed is not None:
             random.seed(seed)
@@ -592,48 +704,77 @@ class ViZDoomDecisionRunner:
             scenario = scenario.upper()
             game.set_doom_game_path(resolved_wad)
             game.set_doom_map(scenario)
-            game.set_available_buttons([
-                vzd.Button.MOVE_LEFT, vzd.Button.MOVE_RIGHT, vzd.Button.ATTACK,
-                vzd.Button.MOVE_FORWARD, vzd.Button.MOVE_BACKWARD,
-                vzd.Button.TURN_LEFT, vzd.Button.TURN_RIGHT,
-            ])
-            game.set_available_game_variables([
-                vzd.GameVariable.HEALTH, vzd.GameVariable.ARMOR,
-                vzd.GameVariable.SELECTED_WEAPON_AMMO, vzd.GameVariable.KILLCOUNT,
-                vzd.GameVariable.DEATHCOUNT, vzd.GameVariable.DAMAGE_TAKEN,
-            ])
+            game.set_available_buttons(
+                [
+                    vzd.Button.MOVE_LEFT,
+                    vzd.Button.MOVE_RIGHT,
+                    vzd.Button.ATTACK,
+                    vzd.Button.MOVE_FORWARD,
+                    vzd.Button.MOVE_BACKWARD,
+                    vzd.Button.TURN_LEFT,
+                    vzd.Button.TURN_RIGHT,
+                ]
+            )
+            game.set_available_game_variables(
+                [
+                    vzd.GameVariable.HEALTH,
+                    vzd.GameVariable.ARMOR,
+                    vzd.GameVariable.SELECTED_WEAPON_AMMO,
+                    vzd.GameVariable.KILLCOUNT,
+                    vzd.GameVariable.DEATHCOUNT,
+                    vzd.GameVariable.DAMAGE_TAKEN,
+                ]
+            )
         elif os.path.exists(cfg_path):
             game.load_config(cfg_path)
         elif resolved_wad:
             game.set_doom_game_path(resolved_wad)
             game.set_doom_map("E1M1")
             scenario = "E1M1"
-            game.set_available_buttons([
-                vzd.Button.MOVE_LEFT, vzd.Button.MOVE_RIGHT, vzd.Button.ATTACK,
-                vzd.Button.MOVE_FORWARD, vzd.Button.MOVE_BACKWARD,
-                vzd.Button.TURN_LEFT, vzd.Button.TURN_RIGHT,
-            ])
-            game.set_available_game_variables([
-                vzd.GameVariable.HEALTH, vzd.GameVariable.ARMOR,
-                vzd.GameVariable.SELECTED_WEAPON_AMMO, vzd.GameVariable.KILLCOUNT,
-                vzd.GameVariable.DEATHCOUNT, vzd.GameVariable.DAMAGE_TAKEN,
-            ])
+            game.set_available_buttons(
+                [
+                    vzd.Button.MOVE_LEFT,
+                    vzd.Button.MOVE_RIGHT,
+                    vzd.Button.ATTACK,
+                    vzd.Button.MOVE_FORWARD,
+                    vzd.Button.MOVE_BACKWARD,
+                    vzd.Button.TURN_LEFT,
+                    vzd.Button.TURN_RIGHT,
+                ]
+            )
+            game.set_available_game_variables(
+                [
+                    vzd.GameVariable.HEALTH,
+                    vzd.GameVariable.ARMOR,
+                    vzd.GameVariable.SELECTED_WEAPON_AMMO,
+                    vzd.GameVariable.KILLCOUNT,
+                    vzd.GameVariable.DEATHCOUNT,
+                    vzd.GameVariable.DAMAGE_TAKEN,
+                ]
+            )
         else:
             cfg_path = os.path.join(vzd.scenarios_path, "basic.cfg")
             game.load_config(cfg_path)
             scenario = "basic"
 
         for btn in [
-            vzd.Button.MOVE_LEFT, vzd.Button.MOVE_RIGHT, vzd.Button.ATTACK,
-            vzd.Button.MOVE_FORWARD, vzd.Button.MOVE_BACKWARD,
-            vzd.Button.TURN_LEFT, vzd.Button.TURN_RIGHT,
+            vzd.Button.MOVE_LEFT,
+            vzd.Button.MOVE_RIGHT,
+            vzd.Button.ATTACK,
+            vzd.Button.MOVE_FORWARD,
+            vzd.Button.MOVE_BACKWARD,
+            vzd.Button.TURN_LEFT,
+            vzd.Button.TURN_RIGHT,
         ]:
             if btn not in game.get_available_buttons():
                 game.add_available_button(btn)
         for var in [
-            vzd.GameVariable.KILLCOUNT, vzd.GameVariable.HEALTH,
-            vzd.GameVariable.ARMOR, vzd.GameVariable.SELECTED_WEAPON_AMMO,
-            vzd.GameVariable.DEATHCOUNT, vzd.GameVariable.DAMAGE_TAKEN,
+            vzd.GameVariable.KILLCOUNT,
+            vzd.GameVariable.HEALTH,
+            vzd.GameVariable.ARMOR,
+            vzd.GameVariable.SELECTED_WEAPON_AMMO,
+            vzd.GameVariable.DEATHCOUNT,
+            vzd.GameVariable.DAMAGE_TAKEN,
             vzd.GameVariable.ITEMCOUNT,
         ]:
             try:
@@ -658,19 +799,27 @@ class ViZDoomDecisionRunner:
         button_names = [str(b).replace("Button.", "") for b in buttons]
 
         if console:
-            console.print("\n[bold red]========================================================================[/bold red]")
-            console.print("[bold red]     VIZDOOM INTEGRATION - TYPED DECISION POLICY EVALUATION            [/bold red]")
-            console.print(f"[bold white]     Scenario: {scenario.upper()} | Policy: {policy_kind.value} | Obs: {mode.value}[/bold white]")
-            console.print("[bold red]========================================================================[/bold red]\n")
+            console.print(
+                "\n[bold red]========================================================================[/bold red]"
+            )
+            console.print(
+                "[bold red]     VIZDOOM INTEGRATION - TYPED DECISION POLICY EVALUATION            [/bold red]"
+            )
+            console.print(
+                f"[bold white]     Scenario: {scenario.upper()} | Policy: {policy_kind.value} | Obs: {mode.value}[/bold white]"
+            )
+            console.print(
+                "[bold red]========================================================================[/bold red]\n"
+            )
 
-        def make_vec(*active_btns: str) -> List[int]:
+        def make_vec(*active_btns: str) -> list[int]:
             v = [0] * len(buttons)
             for b in active_btns:
                 if b in button_names:
                     v[button_names.index(b)] = 1
             return v
 
-        action_map: Dict[str, List[int]] = {
+        action_map: dict[str, list[int]] = {
             "PRECISION_ATTACK": make_vec("ATTACK"),
             "KITE_AND_FIRE": make_vec("MOVE_BACKWARD", "ATTACK"),
             "CIRCLE_STRAFE_LEFT": make_vec("MOVE_LEFT", "TURN_RIGHT", "ATTACK"),
@@ -692,9 +841,11 @@ class ViZDoomDecisionRunner:
         # movement uses the full frame skip. Stretches limited scenario ammo
         # across far more decisions (measured, not assumed).
         attack_idx = {button_names.index(b) for b in ("ATTACK",) if b in button_names}
-        action_skip: Dict[str, int] = {}
+        action_skip: dict[str, int] = {}
         for _aname, _avec in action_map.items():
-            action_skip[_aname] = attack_frame_skip if any(_avec[i] for i in attack_idx) else frame_skip
+            action_skip[_aname] = (
+                attack_frame_skip if any(_avec[i] for i in attack_idx) else frame_skip
+            )
         matrix = utility_matrix or build_tactical_utility_matrix(action_names)
         criterion = victory_criterion_for(scenario)
 
@@ -704,8 +855,8 @@ class ViZDoomDecisionRunner:
         total_deaths = 0
         total_items = 0
         total_damage_taken = 0.0
-        total_rewards: List[float] = []
-        all_latencies: List[float] = []
+        total_rewards: list[float] = []
+        all_latencies: list[float] = []
         action_counts: Counter = Counter()
         compute_path_counts: Counter = Counter()
         total_decisions = 0
@@ -714,12 +865,16 @@ class ViZDoomDecisionRunner:
         total_tokens = 0
         total_expected_utility = 0.0
         tokens_estimated_any = False
-        trajectory_records: List[Dict[str, Any]] = []
-        final_healths: List[float] = []
-        final_armors: List[float] = []
-        max_ammos: List[float] = []
-        telemetry_logs: List[str] = []
-        max_steps_per_ep = max_steps_per_episode if max_steps_per_episode is not None else (1200 if window_visible else 100)
+        trajectory_records: list[dict[str, Any]] = []
+        final_healths: list[float] = []
+        final_armors: list[float] = []
+        max_ammos: list[float] = []
+        telemetry_logs: list[str] = []
+        max_steps_per_ep = (
+            max_steps_per_episode
+            if max_steps_per_episode is not None
+            else (1200 if window_visible else 100)
+        )
 
         for ep in range(1, num_episodes + 1):
             if seed is not None:
@@ -739,7 +894,9 @@ class ViZDoomDecisionRunner:
             ep_items_start = int(_safe_game_var(game, vzd.GameVariable.ITEMCOUNT, 0.0))
 
             if console:
-                console.print(f"[bold cyan]>>> Starting ViZDoom Episode {ep}/{num_episodes}...[/bold cyan]")
+                console.print(
+                    f"[bold cyan]>>> Starting ViZDoom Episode {ep}/{num_episodes}...[/bold cyan]"
+                )
 
             while not game.is_episode_finished() and ep_step < max_steps_per_ep:
                 ep_step += 1
@@ -757,13 +914,11 @@ class ViZDoomDecisionRunner:
                 if policy_kind == PolicyKind.RANDOM:
                     chosen_act = random.choice(action_names)
                     probs_repr = "{}"
-                    abstained = False
                     backend_calls = 0
                     lat_ms = (time.perf_counter() - t0) * 1000.0
                 elif policy_kind == PolicyKind.SCRIPTED:
                     chosen_act = scripted_baseline_action(detail)
                     probs_repr = "{}"
-                    abstained = False
                     backend_calls = 0
                     lat_ms = (time.perf_counter() - t0) * 1000.0
                 elif policy_kind == PolicyKind.LEARNED:
@@ -775,7 +930,6 @@ class ViZDoomDecisionRunner:
                             f"Estimator predicted {chosen_act!r} outside the action space."
                         )
                     probs_repr = f"maxP={max(est_probs.values()):.2f}"
-                    abstained = False
                     backend_calls = 0
                     lat_ms = (time.perf_counter() - t0) * 1000.0
                 else:
@@ -800,9 +954,7 @@ class ViZDoomDecisionRunner:
                             raise AssertionError(
                                 f"Selected action {chosen_act!r} not in executed action space."
                             )
-                    probs_repr = (
-                        f"maxP={max(state_probs.values()) if state_probs else 0.0:.2f}"
-                    )
+                    probs_repr = f"maxP={max(state_probs.values()) if state_probs else 0.0:.2f}"
                     backend_calls = decision.backend_calls
                     total_backend_calls += backend_calls
                     if decision.optimal_action_utility is not None:
@@ -821,22 +973,30 @@ class ViZDoomDecisionRunner:
                 # shots below the low-ammo threshold (measured trade-off).
                 action_vector = action_map.get(chosen_act, [0] * len(buttons))
                 skip = action_skip.get(chosen_act, frame_skip)
-                if skip != frame_skip and float(detail.get("ammo", 0.0) or 0.0) <= low_ammo_threshold:
+                if (
+                    skip != frame_skip
+                    and float(detail.get("ammo", 0.0) or 0.0) <= low_ammo_threshold
+                ):
                     skip = low_ammo_skip
                 step_reward = game.make_action(action_vector, skip)
                 ep_reward += step_reward
                 ep_kills_now = int(_safe_game_var(game, vzd.GameVariable.KILLCOUNT, 0.0))
 
                 if record_trajectory:
-                    trajectory_records.append({
-                        "episode": ep, "step": ep_step,
-                        "scenario": scenario, "policy": policy_kind.value,
-                        "observation_mode": mode.value, "seed": seed,
-                        "features": features_from_detail(detail),
-                        "action": chosen_act,
-                        "step_reward": float(step_reward),
-                        "kills_total": int(ep_kills_now - ep_kills_start),
-                    })
+                    trajectory_records.append(
+                        {
+                            "episode": ep,
+                            "step": ep_step,
+                            "scenario": scenario,
+                            "policy": policy_kind.value,
+                            "observation_mode": mode.value,
+                            "seed": seed,
+                            "features": features_from_detail(detail),
+                            "action": chosen_act,
+                            "step_reward": float(step_reward),
+                            "kills_total": int(ep_kills_now - ep_kills_start),
+                        }
+                    )
 
                 if window_visible:
                     time.sleep(0.028)
@@ -850,10 +1010,18 @@ class ViZDoomDecisionRunner:
                     console.print(f"  {log_line}")
 
             # Authoritative per-episode counters (game variables ONLY).
-            ep_kills = max(0, int(_safe_game_var(game, vzd.GameVariable.KILLCOUNT, 0.0)) - ep_kills_start)
-            ep_deaths = max(0, int(_safe_game_var(game, vzd.GameVariable.DEATHCOUNT, 0.0)) - ep_deaths_start)
-            ep_damage = max(0.0, _safe_game_var(game, vzd.GameVariable.DAMAGE_TAKEN, 0.0) - ep_damage_start)
-            ep_items = max(0, int(_safe_game_var(game, vzd.GameVariable.ITEMCOUNT, 0.0)) - ep_items_start)
+            ep_kills = max(
+                0, int(_safe_game_var(game, vzd.GameVariable.KILLCOUNT, 0.0)) - ep_kills_start
+            )
+            ep_deaths = max(
+                0, int(_safe_game_var(game, vzd.GameVariable.DEATHCOUNT, 0.0)) - ep_deaths_start
+            )
+            ep_damage = max(
+                0.0, _safe_game_var(game, vzd.GameVariable.DAMAGE_TAKEN, 0.0) - ep_damage_start
+            )
+            ep_items = max(
+                0, int(_safe_game_var(game, vzd.GameVariable.ITEMCOUNT, 0.0)) - ep_items_start
+            )
             total_items += ep_items
             if ep_step >= max_steps_per_ep or game.is_episode_finished():
                 episodes_completed += 1
@@ -878,7 +1046,9 @@ class ViZDoomDecisionRunner:
         if hold_open and window_visible:
             try:
                 if console:
-                    console.print("[bold yellow]Holding game window open — press Enter in this terminal to close.[/bold yellow]")
+                    console.print(
+                        "[bold yellow]Holding game window open — press Enter in this terminal to close.[/bold yellow]"
+                    )
                 input()
             except (EOFError, KeyboardInterrupt):
                 pass
@@ -927,7 +1097,9 @@ class ViZDoomDecisionRunner:
             total_abstentions=total_abstentions,
             total_backend_calls=total_backend_calls,
             total_tokens=total_tokens,
-            tokens_estimated=tokens_estimated_any if policy_kind == PolicyKind.ANYDECISION else True,
+            tokens_estimated=tokens_estimated_any
+            if policy_kind == PolicyKind.ANYDECISION
+            else True,
             mean_latency_ms=mean_lat,
             p50_latency_ms=_percentile(all_latencies, 50),
             p95_latency_ms=_percentile(all_latencies, 95),
@@ -949,9 +1121,15 @@ class ViZDoomDecisionRunner:
             report.save_json(output_path)
 
         if console:
-            console.print("\n[bold red]========================================================================[/bold red]")
-            console.print("[bold red]            VIZDOOM EVALUATION SCORECARD (FACTUAL)                        [/bold red]")
-            console.print("[bold red]========================================================================[/bold red]")
+            console.print(
+                "\n[bold red]========================================================================[/bold red]"
+            )
+            console.print(
+                "[bold red]            VIZDOOM EVALUATION SCORECARD (FACTUAL)                        [/bold red]"
+            )
+            console.print(
+                "[bold red]========================================================================[/bold red]"
+            )
             table = Table(box=DOUBLE)
             table.add_column("Benchmark Metric", style="bold white")
             table.add_column("Evaluation Result", style="bold yellow")
@@ -959,7 +1137,9 @@ class ViZDoomDecisionRunner:
             table.add_row("POLICY", policy_kind.value)
             table.add_row("OBSERVATION MODE", mode.value)
             table.add_row("VICTORY CRITERION", criterion)
-            table.add_row("EPISODES (won/total)", f"{episodes_won}/{num_episodes} ({win_rate:.1f}%)")
+            table.add_row(
+                "EPISODES (won/total)", f"{episodes_won}/{num_episodes} ({win_rate:.1f}%)"
+            )
             table.add_row("COMPLETION RATE", f"{completion_rate:.1f}%")
             table.add_row("KILLS (KILLCOUNT)", str(total_kills))
             table.add_row("DEATHS (DEATHCOUNT)", str(total_deaths))
@@ -967,11 +1147,16 @@ class ViZDoomDecisionRunner:
             table.add_row("DAMAGE TAKEN", f"{total_damage_taken:.1f}")
             table.add_row("MEAN REWARD", f"{mean_rew:+.2f}")
             table.add_row("MEAN LATENCY", f"{mean_lat:.2f} ms")
-            table.add_row("P50/P95/P99 LATENCY", f"{report.p50_latency_ms:.1f}/{report.p95_latency_ms:.1f}/{report.p99_latency_ms:.1f} ms")
+            table.add_row(
+                "P50/P95/P99 LATENCY",
+                f"{report.p50_latency_ms:.1f}/{report.p95_latency_ms:.1f}/{report.p99_latency_ms:.1f} ms",
+            )
             table.add_row("DECISIONS", str(total_decisions))
             table.add_row("ABSTENTIONS", str(total_abstentions))
             table.add_row("BACKEND CALLS", str(total_backend_calls))
-            table.add_row("TOKENS", f"{total_tokens} ({'estimated' if report.tokens_estimated else 'exact'})")
+            table.add_row(
+                "TOKENS", f"{total_tokens} ({'estimated' if report.tokens_estimated else 'exact'})"
+            )
             table.add_row("BACKEND", f"{backend_name} / {model_name}")
             table.add_row("SEED", str(seed))
             console.print(table)

@@ -5,8 +5,13 @@ from anydecision.scoring.candidate_tokenizer import (
     tokenize_candidate,
     tokenize_candidate_set,
 )
-from anydecision.scoring.normalization import compute_entropy, log_softmax, normalize_log_probabilities, softmax
-from anydecision.scoring.sequence import SequenceScoreResult, SequenceScorer, SequenceScoringMethod
+from anydecision.scoring.normalization import (
+    compute_entropy,
+    log_softmax,
+    normalize_log_probabilities,
+    softmax,
+)
+from anydecision.scoring.sequence import SequenceScorer, SequenceScoreResult, SequenceScoringMethod
 from anydecision.scoring.token import extract_candidate_logprobs_from_logits
 
 __all__ = [
@@ -24,4 +29,3 @@ __all__ = [
     "tokenize_candidate",
     "tokenize_candidate_set",
 ]
-

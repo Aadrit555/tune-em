@@ -20,13 +20,17 @@ def load_records(path: str) -> dict[str, dict]:
 
 
 def accuracy(recs: dict[str, dict], ids: list[str]) -> tuple[float, int]:
-    hits = sum(1 for i in ids if recs.get(i, {}).get("pred") == recs.get(i, {}).get("expected")
-               and not recs.get(i, {}).get("error"))
+    hits = sum(
+        1
+        for i in ids
+        if recs.get(i, {}).get("pred") == recs.get(i, {}).get("expected")
+        and not recs.get(i, {}).get("error")
+    )
     return hits / max(1, len(ids)), len(ids)
 
 
 def ece_brier(recs: dict[str, dict], ids: list[str]) -> tuple[float, float, int]:
-    n_bins, Taco = 10, 0
+    n_bins = 10
     bin_c = [0] * n_bins
     bin_a = [0.0] * n_bins
     bin_p = [0.0] * n_bins
@@ -47,8 +51,15 @@ def ece_brier(recs: dict[str, dict], ids: list[str]) -> tuple[float, float, int]
         oh = {k: 1.0 if k == exp else 0.0 for k in probs}
         brier += sum((probs[k] - oh[k]) ** 2 for k in probs)
         n += 1
-    ece = sum((bin_c[b] / n) * abs(bin_a[b] / bin_c[b] - bin_p[b] / bin_c[b])
-              for b in range(n_bins) if bin_c[b] and n) if n else 0.0
+    ece = (
+        sum(
+            (bin_c[b] / n) * abs(bin_a[b] / bin_c[b] - bin_p[b] / bin_c[b])
+            for b in range(n_bins)
+            if bin_c[b] and n
+        )
+        if n
+        else 0.0
+    )
     return float(ece), float(brier / n) if n else 0.0, n
 
 
@@ -81,8 +92,14 @@ def mde(n: int, discordant: int, alpha: float = 0.05) -> float | None:
 
 def compare(ref_recs: dict[str, dict], cmp_recs: dict[str, dict]) -> dict:
     ids = sorted(set(ref_recs) & set(cmp_recs))
-    ref_ok = {i: (ref_recs[i].get("pred") == ref_recs[i].get("expected") and not ref_recs[i].get("error")) for i in ids}
-    cmp_ok = {i: (cmp_recs[i].get("pred") == cmp_recs[i].get("expected") and not cmp_recs[i].get("error")) for i in ids}
+    ref_ok = {
+        i: (ref_recs[i].get("pred") == ref_recs[i].get("expected") and not ref_recs[i].get("error"))
+        for i in ids
+    }
+    cmp_ok = {
+        i: (cmp_recs[i].get("pred") == cmp_recs[i].get("expected") and not cmp_recs[i].get("error"))
+        for i in ids
+    }
     b = sum(1 for i in ids if ref_ok[i] and not cmp_ok[i])
     c = sum(1 for i in ids if cmp_ok[i] and not ref_ok[i])
     p = mcnemar_exact(b, c)
@@ -90,11 +107,18 @@ def compare(ref_recs: dict[str, dict], cmp_recs: dict[str, dict]) -> dict:
     acc_c, _ = accuracy(cmp_recs, ids)
     delta = acc_c - acc_r
     return {
-        "n": len(ids), "ref_acc": acc_r, "cmp_acc": acc_c, "delta": delta,
+        "n": len(ids),
+        "ref_acc": acc_r,
+        "cmp_acc": acc_c,
+        "delta": delta,
         "discordant": {"ref_only": b, "cmp_only": c},
-        "mcnemar_p": p, "mde": mde(len(ids), b + c),
-        "verdict": ("cmp wins" if (p < 0.05 and delta > 0) else
-                    ("ref wins" if (p < 0.05 and delta < 0) else "UNRESOLVABLE")),
+        "mcnemar_p": p,
+        "mde": mde(len(ids), b + c),
+        "verdict": (
+            "cmp wins"
+            if (p < 0.05 and delta > 0)
+            else ("ref wins" if (p < 0.05 and delta < 0) else "UNRESOLVABLE")
+        ),
     }
 
 
@@ -107,8 +131,12 @@ def summarize(path: str) -> dict:
     acc, _ = accuracy(recs, ids)
     ece, brier, n_scored = ece_brier(recs, ids)
     return {
-        "entrant": meta.get("entrant"), "split": meta.get("split"),
-        "accuracy": acc, "ece": ece, "brier": brier, "n_scored": n_scored,
+        "entrant": meta.get("entrant"),
+        "split": meta.get("split"),
+        "accuracy": acc,
+        "ece": ece,
+        "brier": brier,
+        "n_scored": n_scored,
         "mean_latency_ms": mean_latency(recs, ids),
         "by_tier": {t: {"accuracy": accuracy(recs, v)[0], "n": len(v)} for t, v in tiers.items()},
     }

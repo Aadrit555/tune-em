@@ -63,9 +63,9 @@ def build(base_wad: Path) -> bytes:
     assert magic == b"PWAD", f"expected PWAD base, got {magic}"
     entries = []
     for i in range(n_lumps):
-        pos, size, name = struct.unpack("<II8s", raw[dir_off + i * 16:dir_off + (i + 1) * 16])
+        pos, size, name = struct.unpack("<II8s", raw[dir_off + i * 16 : dir_off + (i + 1) * 16])
         entries.append((pos, size, name.rstrip(b"\x00").decode("latin-1")))
-    lumps = {name: raw[pos:pos + size] for pos, size, name in entries}
+    lumps = {name: raw[pos : pos + size] for pos, size, name in entries}
     assert "TEXTMAP" in lumps, "base WAD is not UDMF"
 
     px, py = PLAYER_START
@@ -106,8 +106,9 @@ def build(base_wad: Path) -> bytes:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base", default=None,
-                    help="base basic.wad (default: bundled ViZDoom scenarios)")
+    ap.add_argument(
+        "--base", default=None, help="base basic.wad (default: bundled ViZDoom scenarios)"
+    )
     ap.add_argument("--out", default="anydecision/games/data/arena300.wd")
     args = ap.parse_args()
     base = Path(args.base) if args.base else Path(vzd.scenarios_path) / "basic.wad"

@@ -11,8 +11,10 @@ calibration candidates using:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -26,6 +28,7 @@ if TYPE_CHECKING:
 
 class ActiveSelectionCriterion(str, Enum):
     """Information-theoretic criterion for sample selection."""
+
     UNCERTAINTY = "uncertainty"
     MARGIN = "margin"
     DISAGREEMENT = "disagreement"
@@ -35,13 +38,14 @@ class ActiveSelectionCriterion(str, Enum):
 
 class CandidateSampleScore(BaseModel):
     """Information scoring breakdown for an unlabeled candidate."""
+
     question_id: str
     information_score: float
     entropy: float
     margin: float
     disagreement: float
     ood_score: float
-    selected_rank: Optional[int] = None
+    selected_rank: int | None = None
 
 
 class ActiveCalibrationReport(BaseModel):
@@ -51,6 +55,7 @@ class ActiveCalibrationReport(BaseModel):
     budget point — it is NOT an annotation-cost saving. Label-budget savings
     can only be read off a budget curve (see estimate_label_savings()).
     """
+
     dataset_name: str
     pool_size: int
     budget: int
@@ -66,12 +71,12 @@ class ActiveCalibrationReport(BaseModel):
     random_selective_risk: float = 0.0
     active_selective_risk: float = 0.0
     relative_ece_change_pct: float = 0.0
-    ece_ci95: List[float] = Field(default_factory=list)
+    ece_ci95: list[float] = Field(default_factory=list)
     note: str = (
         "Single-budget ECE delta; not a label-cost saving. "
         "Use estimate_label_savings() over a budget curve for cost claims."
     )
-    selected_sample_ids: List[str] = Field(default_factory=list)
+    selected_sample_ids: list[str] = Field(default_factory=list)
 
     @property
     def calibration_cost_savings_pct(self) -> float:
@@ -86,8 +91,8 @@ class ActiveCalibrationReport(BaseModel):
             "",
             f"{'Method':<20} | {'Budget':<8} | {'ECE':<8} | {'NLL':<8} | {'Brier':<8} | {'Accuracy':<10}",
             "-" * 78,
-            f"{'Random Sampling':<20} | {self.budget:<8} | {self.random_ece:>6.4f} | {self.random_nll:>6.4f} | {self.random_brier:>6.4f} | {self.random_accuracy*100:>8.2f}%",
-            f"{'Active Calibration':<20} | {self.budget:<8} | {self.active_ece:>6.4f} | {self.active_nll:>6.4f} | {self.active_brier:>6.4f} | {self.active_accuracy*100:>8.2f}%",
+            f"{'Random Sampling':<20} | {self.budget:<8} | {self.random_ece:>6.4f} | {self.random_nll:>6.4f} | {self.random_brier:>6.4f} | {self.random_accuracy * 100:>8.2f}%",
+            f"{'Active Calibration':<20} | {self.budget:<8} | {self.active_ece:>6.4f} | {self.active_nll:>6.4f} | {self.active_brier:>6.4f} | {self.active_accuracy * 100:>8.2f}%",
             "-" * 78,
             f"Relative ECE change at this budget: {self.relative_ece_change_pct:+.1f}% (positive favors active).",
             "NOTE: this is NOT an annotation-cost saving. Cost savings require a",
@@ -100,7 +105,9 @@ class ActiveCalibrationReport(BaseModel):
 class ActiveCalibrator:
     """Selects highest-information samples from unlabeled pool to minimize labeling cost."""
 
-    def __init__(self, criterion: ActiveSelectionCriterion = ActiveSelectionCriterion.HYBRID) -> None:
+    def __init__(
+        self, criterion: ActiveSelectionCriterion = ActiveSelectionCriterion.HYBRID
+    ) -> None:
         self.criterion = criterion
 
     def score_question(
@@ -126,9 +133,7 @@ class ActiveCalibrator:
         # 3. Disagreement across permutations or templates
         dec_l1 = engine.decide(question, level="L1")
         disagreement_val = (
-            1.0 - dec_l1.diagnostics.template_agreement
-            if dec_l1.diagnostics
-            else 0.0
+            1.0 - dec_l1.diagnostics.template_agreement if dec_l1.diagnostics else 0.0
         )
 
         # 4. OOD score
@@ -169,14 +174,14 @@ class ActiveCalibrator:
         pool: Sequence[Question],
         engine: DecisionEngine,
         budget: int = 25,
-    ) -> List[Question]:
+    ) -> list[Question]:
         """Rank and return the top `budget` most informative questions to label."""
         if not pool:
             return []
         if budget >= len(pool):
             return list(pool)
 
-        scored: List[tuple[CandidateSampleScore, Question]] = []
+        scored: list[tuple[CandidateSampleScore, Question]] = []
         for q in pool:
             score = self.score_question(q, engine)
             scored.append((score, q))
@@ -226,6 +231,7 @@ class ActiveCalibrationBenchmark:
         # Train Active Calibrator
         active_engine = engine_factory()
         from anydecision.calibration.temperature import TemperatureScaling
+
         active_ts = TemperatureScaling()
         # Collect probabilities on active batch
         active_probs = []
@@ -271,10 +277,15 @@ class ActiveCalibrationBenchmark:
             compute_nll,
         )
 
-        def eval_on_test(eng: DecisionEngine) -> Dict[str, Any]:
+        def eval_on_test(eng: DecisionEngine) -> dict[str, Any]:
             decs = [eng.decide(s.question, level="L2") for s in test_samples]
             confs = np.array([d.confidence for d in decs])
-            correct = np.array([1 if d.answer == s.ground_truth else 0 for d, s in zip(decs, test_samples)])
+            correct = np.array(
+                [
+                    1 if d.answer == s.ground_truth else 0
+                    for d, s in zip(decs, test_samples, strict=False)
+                ]
+            )
             prob_rows = np.array([[d.probabilities.get(k, 0.0) for k in keys] for d in decs])
             label_idx = np.array([k_to_idx[s.ground_truth] for s in test_samples])
             # Selective risk at ~80% coverage (risk among the top-80% most confident).
@@ -298,9 +309,10 @@ class ActiveCalibrationBenchmark:
         rel_ece_change = ((rnd["ece"] - act["ece"]) / max(1e-6, rnd["ece"])) * 100.0
 
         # 95% bootstrap CI (fixed seed) for the ECE difference on the test set.
-        ci95: List[float] = []
+        ci95: list[float] = []
         if len(test_samples) >= 10:
             from anydecision.calibration.metrics import compute_ece as _ece
+
             rng = np.random.RandomState(12345)
             diffs = []
             for _ in range(200):
@@ -335,7 +347,7 @@ class ActiveCalibrationBenchmark:
     def estimate_label_savings(
         active_curve: Sequence[ActiveCalibrationReport],
         random_curve: Sequence[ActiveCalibrationReport],
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Estimate annotation savings from budget curves (honest cost comparison).
 
         For each active budget point, finds the smallest random-sampling budget
@@ -346,11 +358,11 @@ class ActiveCalibrationBenchmark:
         extrapolated.
         """
         rand_pts = sorted((r.budget, r.random_ece) for r in random_curve)
-        out: List[Dict[str, Any]] = []
+        out: list[dict[str, Any]] = []
         for a in sorted(active_curve, key=lambda r: r.budget):
             target = a.active_ece
-            matched: Optional[float] = None
-            for (b0, e0), (b1, e1) in zip(rand_pts, rand_pts[1:]):
+            matched: float | None = None
+            for (b0, e0), (b1, e1) in zip(rand_pts, rand_pts[1:], strict=False):
                 if (e0 - target) * (e1 - target) <= 0 and e0 != e1:
                     frac = (e0 - target) / (e0 - e1)
                     matched = float(b0 + frac * (b1 - b0))
@@ -362,23 +374,30 @@ class ActiveCalibrationBenchmark:
                 if rand_pts and rand_pts[0][1] <= target:
                     matched = float(rand_pts[0][0])
             if matched is None or matched <= 0:
-                out.append({
-                    "active_budget": a.budget, "active_ece": target,
-                    "matched_random_budget": None, "estimated_savings_pct": None,
-                    "demonstrated": False,
-                    "explanation": "Random sampling did not reach this ECE within evaluated budgets.",
-                })
+                out.append(
+                    {
+                        "active_budget": a.budget,
+                        "active_ece": target,
+                        "matched_random_budget": None,
+                        "estimated_savings_pct": None,
+                        "demonstrated": False,
+                        "explanation": "Random sampling did not reach this ECE within evaluated budgets.",
+                    }
+                )
             else:
-                out.append({
-                    "active_budget": a.budget, "active_ece": target,
-                    "matched_random_budget": matched,
-                    "estimated_savings_pct": float((1.0 - a.budget / matched) * 100.0),
-                    "demonstrated": True,
-                    "explanation": (
-                        f"Random needs ~{matched:.1f} labels to match active ECE "
-                        f"{target:.4f} at {a.budget} labels."
-                    ),
-                })
+                out.append(
+                    {
+                        "active_budget": a.budget,
+                        "active_ece": target,
+                        "matched_random_budget": matched,
+                        "estimated_savings_pct": float((1.0 - a.budget / matched) * 100.0),
+                        "demonstrated": True,
+                        "explanation": (
+                            f"Random needs ~{matched:.1f} labels to match active ECE "
+                            f"{target:.4f} at {a.budget} labels."
+                        ),
+                    }
+                )
         return {"points": out}
 
     @staticmethod
@@ -388,7 +407,7 @@ class ActiveCalibrationBenchmark:
         budgets: Sequence[int] = (10, 20, 40),
         dataset_name: str = "budget_curve",
         criterion: ActiveSelectionCriterion = ActiveSelectionCriterion.HYBRID,
-    ) -> List[ActiveCalibrationReport]:
+    ) -> list[ActiveCalibrationReport]:
         """Evaluate calibration performance across multiple labeling budget points."""
         return [
             ActiveCalibrationBenchmark.run_benchmark(

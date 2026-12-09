@@ -22,6 +22,7 @@ from anydecision.evaluation.economics import (
     LevelComparisonRecord,
 )
 
+
 def __getattr__(name: str):  # type: ignore[no-redef]
     """Lazily load the matplotlib-dependent visualizer (research extra)."""
     if name == "ResearchVisualizer":
@@ -53,5 +54,3 @@ __all__ = [
     "create_customer_escalation_benchmark",
     "create_topic_categorization_benchmark",
 ]
-
-

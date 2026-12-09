@@ -1,6 +1,7 @@
 """Unit tests for online adaptation and train/eval leakage prevention."""
 
 import pytest
+
 from anydecision.adaptation.buffer import ObservationBuffer
 from anydecision.adaptation.online import OnlineAdapter, create_calibration_splits
 
@@ -20,7 +21,9 @@ def test_data_leakage_protection():
 
 def test_create_calibration_splits():
     data = [{"id": f"q_{i}", "label": i % 2} for i in range(100)]
-    splits = create_calibration_splits(data, train_ratio=0.6, val_ratio=0.2, test_ratio=0.2, seed=42)
+    splits = create_calibration_splits(
+        data, train_ratio=0.6, val_ratio=0.2, test_ratio=0.2, seed=42
+    )
 
     assert len(splits["train_calibration"]) == 60
     assert len(splits["validation"]) == 20
@@ -47,4 +50,3 @@ def test_online_adapter_observe():
         )
     assert updated is True
     assert adapter.updates_count == 1
-

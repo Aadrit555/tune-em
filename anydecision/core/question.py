@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Sequence, Union
+from collections.abc import Sequence
+from typing import Any
+
 from pydantic import BaseModel, Field, model_validator
 
 from anydecision.core.types import AnswerType, OptionDefinition, ReadoutStrategy
@@ -16,31 +18,29 @@ class Question(BaseModel):
     Does NOT depend on generation. Instead, candidates represent targets whose direct
     probabilities will be evaluated and normalized by the decision engine.
     """
+
     id: str = Field(
         default_factory=lambda: str(uuid.uuid4()),
-        description="Stable identifier for caching, tracing, and dataset tracking."
+        description="Stable identifier for caching, tracing, and dataset tracking.",
     )
     text: str = Field(description="The primary question or prompt body.")
     answer_type: AnswerType = Field(default=AnswerType.CHOICE, description="Semantic answer type.")
-    options: List[OptionDefinition] = Field(
+    options: list[OptionDefinition] = Field(
         default_factory=list,
-        description="Candidate answer options evaluated directly in the model output space."
+        description="Candidate answer options evaluated directly in the model output space.",
     )
     readout_strategy: ReadoutStrategy = Field(
         default=ReadoutStrategy.NEXT_TOKEN,
-        description="Whether next-token or multi-token sequence scoring is applied."
+        description="Whether next-token or multi-token sequence scoring is applied.",
     )
     allow_custom_readout: bool = Field(
-        default=False,
-        description="Flag indicating if a custom readout hook should be invoked."
+        default=False, description="Flag indicating if a custom readout hook should be invoked."
     )
-    metadata: Dict[str, Any] = Field(
-        default_factory=dict,
-        description="User-defined context, tags, or operational metadata."
+    metadata: dict[str, Any] = Field(
+        default_factory=dict, description="User-defined context, tags, or operational metadata."
     )
-    context: Optional[str] = Field(
-        default=None,
-        description="Optional preceding context or document text."
+    context: str | None = Field(
+        default=None, description="Optional preceding context or document text."
     )
 
     @model_validator(mode="after")
@@ -69,28 +69,34 @@ class Question(BaseModel):
         if self.answer_type == AnswerType.ORDINAL:
             ranks = [opt.ordinal_rank for opt in self.options]
             if any(r is None for r in ranks):
-                raise ValueError("All options in an ORDINAL question must specify an integer ordinal_rank.")
+                raise ValueError(
+                    "All options in an ORDINAL question must specify an integer ordinal_rank."
+                )
             if len(ranks) != len(set(ranks)):
                 raise ValueError(f"Duplicate ordinal ranks detected in ORDINAL question: {ranks}")
 
         if self.answer_type == AnswerType.NUMERIC_SCORE:
             vals = [opt.numeric_value for opt in self.options]
             if any(v is None for v in vals):
-                raise ValueError("All options in a NUMERIC_SCORE question must specify numeric_value.")
+                raise ValueError(
+                    "All options in a NUMERIC_SCORE question must specify numeric_value."
+                )
             if len(vals) != len(set(vals)):
-                raise ValueError(f"Duplicate numeric values detected in NUMERIC_SCORE question: {vals}")
+                raise ValueError(
+                    f"Duplicate numeric values detected in NUMERIC_SCORE question: {vals}"
+                )
 
         return self
 
-    def option_keys(self) -> List[str]:
+    def option_keys(self) -> list[str]:
         """Return list of option keys."""
         return [opt.key for opt in self.options]
 
-    def option_labels(self) -> List[str]:
+    def option_labels(self) -> list[str]:
         """Return list of option labels/text."""
         return [opt.label for opt in self.options]
 
-    def get_option_by_key(self, key: str) -> Optional[OptionDefinition]:
+    def get_option_by_key(self, key: str) -> OptionDefinition | None:
         """Lookup an option definition by key."""
         for opt in self.options:
             if opt.key == key:
@@ -113,9 +119,9 @@ class Question(BaseModel):
         text: str,
         yes_option: str = "yes",
         no_option: str = "no",
-        question_id: Optional[str] = None,
-        context: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        question_id: str | None = None,
+        context: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Question:
         """Construct a binary (yes/no or true/false) question."""
         qid = question_id or cls.generate_id(text, [yes_option, no_option])
@@ -143,14 +149,14 @@ class Question(BaseModel):
     def choice(
         cls,
         text: str,
-        choices: Sequence[Union[str, OptionDefinition]],
-        question_id: Optional[str] = None,
-        context: Optional[str] = None,
-        descriptions: Optional[Dict[str, str]] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        choices: Sequence[str | OptionDefinition],
+        question_id: str | None = None,
+        context: str | None = None,
+        descriptions: dict[str, str] | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Question:
         """Construct a categorical multiple-choice question with arbitrary number of options."""
-        options: List[OptionDefinition] = []
+        options: list[OptionDefinition] = []
         descriptions = descriptions or {}
         has_multi_token = False
 
@@ -167,7 +173,9 @@ class Question(BaseModel):
                 options.append(OptionDefinition(key=s_item, label=s_item, description=desc))
 
         qid = question_id or cls.generate_id(text, [opt.key for opt in options])
-        readout = ReadoutStrategy.MULTI_TOKEN_SEQUENCE if has_multi_token else ReadoutStrategy.NEXT_TOKEN
+        readout = (
+            ReadoutStrategy.MULTI_TOKEN_SEQUENCE if has_multi_token else ReadoutStrategy.NEXT_TOKEN
+        )
 
         return cls(
             id=qid,
@@ -184,13 +192,13 @@ class Question(BaseModel):
         cls,
         text: str,
         levels: Sequence[str],
-        question_id: Optional[str] = None,
-        context: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        question_id: str | None = None,
+        context: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Question:
         """Construct an ordered/ordinal question (e.g., ['low', 'medium', 'high', 'critical'])."""
         qid = question_id or cls.generate_id(text, levels)
-        options: List[OptionDefinition] = []
+        options: list[OptionDefinition] = []
         has_multi_token = False
 
         for rank, lvl in enumerate(levels):
@@ -198,7 +206,9 @@ class Question(BaseModel):
                 has_multi_token = True
             options.append(OptionDefinition(key=lvl, label=lvl, ordinal_rank=rank))
 
-        readout = ReadoutStrategy.MULTI_TOKEN_SEQUENCE if has_multi_token else ReadoutStrategy.NEXT_TOKEN
+        readout = (
+            ReadoutStrategy.MULTI_TOKEN_SEQUENCE if has_multi_token else ReadoutStrategy.NEXT_TOKEN
+        )
         meta = metadata or {}
         meta["ordered_levels"] = list(levels)
 
@@ -219,9 +229,9 @@ class Question(BaseModel):
         minimum: int = 0,
         maximum: int = 10,
         step: int = 1,
-        question_id: Optional[str] = None,
-        context: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        question_id: str | None = None,
+        context: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Question:
         """Construct a numeric/scored rating question (e.g. 0 to 10)."""
         if minimum >= maximum:
@@ -232,8 +242,7 @@ class Question(BaseModel):
         labels = [str(v) for v in values]
         qid = question_id or cls.generate_id(text, labels)
         options = [
-            OptionDefinition(key=str(v), label=str(v), numeric_value=float(v))
-            for v in values
+            OptionDefinition(key=str(v), label=str(v), numeric_value=float(v)) for v in values
         ]
         meta = metadata or {}
         meta.update({"minimum": minimum, "maximum": maximum, "step": step})
@@ -253,10 +262,10 @@ class Question(BaseModel):
         cls,
         text: str,
         choices: Sequence[str],
-        question_id: Optional[str] = None,
-        context: Optional[str] = None,
+        question_id: str | None = None,
+        context: str | None = None,
         threshold: float = 0.5,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Question:
         """Construct a multi-label question where each tag can independently apply."""
         qid = question_id or cls.generate_id(text, choices)
@@ -283,9 +292,9 @@ class Question(BaseModel):
         text: str,
         options: Sequence[OptionDefinition],
         readout_strategy: ReadoutStrategy = ReadoutStrategy.NEXT_TOKEN,
-        question_id: Optional[str] = None,
-        context: Optional[str] = None,
-        metadata: Optional[Dict[str, Any]] = None,
+        question_id: str | None = None,
+        context: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> Question:
         """Create a custom typed question with explicit option definitions."""
         qid = question_id or cls.generate_id(text, [opt.key for opt in options])
@@ -299,4 +308,3 @@ class Question(BaseModel):
             context=context,
             metadata=metadata or {},
         )
-

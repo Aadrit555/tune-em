@@ -1,6 +1,7 @@
 """Unit tests for FastAPI HTTP API endpoints."""
 
 from fastapi.testclient import TestClient
+
 from anydecision.core.engine import DecisionEngine
 from anydecision.serving.app import create_app
 
@@ -23,10 +24,7 @@ def test_decide_endpoint():
     payload = {
         "question": {
             "text": "Is this action allowed?",
-            "options": [
-                {"key": "allow", "label": "allow"},
-                {"key": "deny", "label": "deny"}
-            ]
+            "options": [{"key": "allow", "label": "allow"}, {"key": "deny", "label": "deny"}],
         },
         "level": "L0",
     }
@@ -54,6 +52,7 @@ def test_model_flags_mock_backend_explicitly():
 
 def test_decide_rejects_oversized_question():
     from anydecision.serving.app import ServiceLimits
+
     assert ServiceLimits().max_question_chars > 0
     payload = {
         "question": {
@@ -72,6 +71,7 @@ def test_decide_rejects_oversized_question():
 
 def test_batch_rejects_oversized_batch():
     from anydecision.serving.app import ServiceLimits
+
     n = ServiceLimits().max_batch_size + 1
     payload = {
         "questions": [
@@ -86,7 +86,9 @@ def test_batch_rejects_oversized_batch():
 
 def test_calibrate_requires_admin_key():
     from fastapi.testclient import TestClient as TC
+
     from anydecision.serving.app import create_app
+
     admin_app = TC(create_app(DecisionEngine(model="mock"), admin_api_key="secret"))
     payload = {"dataset": [], "method": "temperature"}
     # No key -> 403
@@ -127,5 +129,3 @@ def test_security_headers_and_no_admin_leak():
         text = res.text.lower()
         assert "admin_key" not in text
         assert "secret" not in text
-
-

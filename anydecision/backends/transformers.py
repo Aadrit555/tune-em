@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 import torch
 
@@ -12,8 +13,8 @@ from anydecision.scoring.candidate_tokenizer import (
     tokenize_candidate_set,
 )
 from anydecision.scoring.sequence import (
-    SequenceScoreResult,
     SequenceScorer,
+    SequenceScoreResult,
     SequenceScoringMethod,
 )
 
@@ -28,8 +29,8 @@ class TransformersBackend(BaseBackend):
     def __init__(
         self,
         model_name_or_path: str,
-        device: Optional[str] = None,
-        torch_dtype: Optional[torch.dtype] = None,
+        device: str | None = None,
+        torch_dtype: torch.dtype | None = None,
         trust_remote_code: bool = False,
     ) -> None:
         super().__init__()
@@ -80,7 +81,7 @@ class TransformersBackend(BaseBackend):
     def requires_sequence_scoring(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
     ) -> bool:
         """Check whether any candidate encodes to more than 1 token in the context of the prompt."""
         return requires_sequence_scoring_for_candidates(self.tokenizer, prompt, candidate_strings)
@@ -88,8 +89,8 @@ class TransformersBackend(BaseBackend):
     def next_token_logprobs_detailed(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, Any]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, Any]:
         """Return both raw full-vocabulary logprobs and candidate-conditional logprobs."""
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
         with torch.no_grad():
@@ -99,7 +100,7 @@ class TransformersBackend(BaseBackend):
         vocab_logprobs = torch.log_softmax(next_logits, dim=-1).cpu().numpy()
 
         candidate_infos = tokenize_candidate_set(self.tokenizer, prompt, candidate_strings)
-        raw_vocab_lps: Dict[str, float] = {}
+        raw_vocab_lps: dict[str, float] = {}
 
         for key, info in candidate_infos.items():
             if info.candidate_token_ids:
@@ -118,7 +119,7 @@ class TransformersBackend(BaseBackend):
         norm_scores = scores - log_z
 
         return {
-            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores)},
+            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores, strict=False)},
             "raw_vocab_logprobs": raw_vocab_lps,
             "candidate_token_infos": candidate_infos,
         }
@@ -126,8 +127,8 @@ class TransformersBackend(BaseBackend):
     def next_token_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, float]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, float]:
         if self.requires_sequence_scoring(prompt, candidate_strings):
             return self.sequence_logprobs(prompt, candidate_strings)
 
@@ -137,9 +138,9 @@ class TransformersBackend(BaseBackend):
     def sequence_logprobs_detailed(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Compute exact joint log-probabilities and length-penalized sequence scores."""
         scorer = SequenceScorer(
             method=SequenceScoringMethod(scoring_method)
@@ -148,7 +149,7 @@ class TransformersBackend(BaseBackend):
         )
 
         tokens_info = tokenize_candidate_set(self.tokenizer, prompt, candidate_strings)
-        score_breakdowns: Dict[str, SequenceScoreResult] = {}
+        score_breakdowns: dict[str, SequenceScoreResult] = {}
 
         with torch.no_grad():
             for key, info in tokens_info.items():
@@ -161,7 +162,7 @@ class TransformersBackend(BaseBackend):
                 logits = outputs.logits[0].to(torch.float32)  # [seq_len, vocab_size]
                 log_probs = torch.log_softmax(logits, dim=-1)
 
-                token_lps: List[float] = []
+                token_lps: list[float] = []
                 for idx, tok_id in enumerate(info.candidate_token_ids):
                     # For token at pos in sequence, log P(tok | tok_{<pos}) is located at logits[pos - 1]
                     pos = info.prompt_token_count + idx
@@ -181,11 +182,13 @@ class TransformersBackend(BaseBackend):
         norm_scores = scores - log_z
 
         return {
-            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores)},
+            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores, strict=False)},
             "candidate_scores": score_breakdowns,
             "joint_logprobs": {k: score_breakdowns[k].joint_logprob for k in keys},
             "mean_logprobs": {k: score_breakdowns[k].mean_logprob for k in keys},
-            "length_normalized_scores": {k: score_breakdowns[k].length_normalized_score for k in keys},
+            "length_normalized_scores": {
+                k: score_breakdowns[k].length_normalized_score for k in keys
+            },
             "token_infos": tokens_info,
             "scoring_method": scorer.method.value,
         }
@@ -193,13 +196,13 @@ class TransformersBackend(BaseBackend):
     def sequence_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         res = self.sequence_logprobs_detailed(prompt, candidate_strings, scoring_method)
         return res["conditional_logprobs"]
 
-    def _final_norm(self, hidden: "torch.Tensor") -> "torch.Tensor":
+    def _final_norm(self, hidden: torch.Tensor) -> torch.Tensor:
         """Apply the model's final layer-norm if the architecture exposes one."""
         model = self.model
         for attr_path in ("model.norm", "transformer.ln_f", "gpt_neox.final_layer_norm"):
@@ -210,7 +213,7 @@ class TransformersBackend(BaseBackend):
                 norm = obj
             except AttributeError:
                 continue
-            if hasattr(norm, "__call__"):
+            if callable(norm):
                 weight = getattr(norm, "weight", None)
                 probe = hidden.to(dtype=weight.dtype) if weight is not None else hidden
                 try:
@@ -222,8 +225,8 @@ class TransformersBackend(BaseBackend):
     def get_layer_hidden_states(
         self,
         prompt: str,
-        layers: Optional[List[int]] = None,
-    ) -> Dict[int, np.ndarray]:
+        layers: list[int] | None = None,
+    ) -> dict[int, np.ndarray]:
         """Real per-layer last-token hidden states (1-based layer indices)."""
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device)
         with torch.no_grad():
@@ -233,19 +236,19 @@ class TransformersBackend(BaseBackend):
             return {}
         num_layers = len(hidden) - 1
         wanted = layers or list(range(1, num_layers + 1))
-        states: Dict[int, np.ndarray] = {}
-        for l in wanted:
-            if 1 <= l <= num_layers:
-                vec = hidden[l][0, -1, :].to(torch.float32).cpu().numpy()
-                states[int(l)] = vec
+        states: dict[int, np.ndarray] = {}
+        for layer_idx in wanted:
+            if 1 <= layer_idx <= num_layers:
+                vec = hidden[layer_idx][0, -1, :].to(torch.float32).cpu().numpy()
+                states[int(layer_idx)] = vec
         return states
 
     def get_layer_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-        layers: Optional[List[int]] = None,
-    ) -> Dict[int, Dict[str, float]]:
+        candidate_strings: dict[str, str],
+        layers: list[int] | None = None,
+    ) -> dict[int, dict[str, float]]:
         """Logit-lens candidate logprobs per layer.
 
         Each requested layer's last-token hidden state is projected through the
@@ -270,12 +273,12 @@ class TransformersBackend(BaseBackend):
         lm_head = getattr(self.model, "lm_head", None)
         if lm_head is None:
             return {}
-        results: Dict[int, Dict[str, float]] = {}
+        results: dict[int, dict[str, float]] = {}
         with torch.no_grad():
-            for l in wanted:
-                if not (1 <= l <= num_layers):
+            for layer_idx in wanted:
+                if not (1 <= layer_idx <= num_layers):
                     continue
-                h = hidden[l][0, -1, :]
+                h = hidden[layer_idx][0, -1, :]
                 head_weight = getattr(lm_head, "weight", None)
                 head_dtype = head_weight.dtype if head_weight is not None else torch.float32
                 h_in = h.to(dtype=head_dtype).unsqueeze(0)
@@ -285,21 +288,25 @@ class TransformersBackend(BaseBackend):
                     logits = lm_head(h_in).to(torch.float32)[0]
                 vocab_lps = torch.log_softmax(logits, dim=-1).cpu().numpy()
                 raw = {
-                    key: (float(vocab_lps[tid]) if tid is not None and 0 <= tid < len(vocab_lps) else -1e9)
+                    key: (
+                        float(vocab_lps[tid])
+                        if tid is not None and 0 <= tid < len(vocab_lps)
+                        else -1e9
+                    )
                     for key, tid in first_ids.items()
                 }
                 keys = list(raw.keys())
                 scores = np.array([raw[k] for k in keys], dtype=np.float64)
                 max_s = np.max(scores)
                 normed = scores - (max_s + np.log(np.sum(np.exp(scores - max_s))))
-                results[int(l)] = {k: float(v) for k, v in zip(keys, normed)}
+                results[int(layer_idx)] = {k: float(v) for k, v in zip(keys, normed, strict=False)}
         return results
 
     def batch_next_token_logprobs(
         self,
-        prompts: List[str],
-        candidate_strings_list: List[Dict[str, str]],
-    ) -> List[Dict[str, float]]:
+        prompts: list[str],
+        candidate_strings_list: list[dict[str, str]],
+    ) -> list[dict[str, float]]:
         """Vectorized batched forward pass with left-padding for causal LM."""
         if not prompts:
             return []
@@ -316,9 +323,11 @@ class TransformersBackend(BaseBackend):
         vocab_logprobs = torch.log_softmax(last_logits, dim=-1).cpu().numpy()
 
         results = []
-        for b_idx, (p_text, candidate_strings) in enumerate(zip(prompts, candidate_strings_list)):
+        for b_idx, (p_text, candidate_strings) in enumerate(
+            zip(prompts, candidate_strings_list, strict=False)
+        ):
             cand_infos = tokenize_candidate_set(self.tokenizer, p_text, candidate_strings)
-            cand_scores: Dict[str, float] = {}
+            cand_scores: dict[str, float] = {}
             for key, info in cand_infos.items():
                 if info.candidate_token_ids:
                     token_id = info.candidate_token_ids[0]
@@ -334,6 +343,6 @@ class TransformersBackend(BaseBackend):
             max_s = np.max(scores)
             log_z = max_s + np.log(np.sum(np.exp(scores - max_s)))
             norm_scores = scores - log_z
-            results.append({k: float(s) for k, s in zip(keys, norm_scores)})
+            results.append({k: float(s) for k, s in zip(keys, norm_scores, strict=False)})
 
         return results

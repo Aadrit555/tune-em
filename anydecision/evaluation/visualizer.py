@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any
+
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
 
 from anydecision.calibration.report import CalibrationReport
 
@@ -18,7 +19,7 @@ class ResearchVisualizer:
     @staticmethod
     def plot_reliability_diagram(
         report: CalibrationReport,
-        save_path: Optional[Union[str, Path]] = None,
+        save_path: str | Path | None = None,
         title: str = "Reliability Diagram (Calibration Curve)",
     ) -> Any:
         """Plot empirical accuracy vs confidence bins with ECE gap."""
@@ -33,8 +34,6 @@ class ResearchVisualizer:
 
         confidences = [b["confidence"] for b in bins]
         accuracies = [b["accuracy"] for b in bins]
-        counts = [b["count"] for b in bins]
-        total_counts = sum(counts)
 
         # Bar plot
         bin_centers = [(b["range"][0] + b["range"][1]) / 2.0 for b in bins]
@@ -63,7 +62,9 @@ class ResearchVisualizer:
         ax.set_ylim(0, 1)
         ax.set_xlabel("Predicted Confidence", fontsize=11)
         ax.set_ylabel("Empirical Accuracy", fontsize=11)
-        ax.set_title(f"{title}\nECE = {report.ece:.4f} | Brier = {report.brier_score:.4f}", fontsize=12)
+        ax.set_title(
+            f"{title}\nECE = {report.ece:.4f} | Brier = {report.brier_score:.4f}", fontsize=12
+        )
         ax.grid(True, linestyle=":", alpha=0.6)
         ax.legend(loc="upper left")
 
@@ -79,7 +80,7 @@ class ResearchVisualizer:
     @staticmethod
     def plot_risk_coverage(
         report: CalibrationReport,
-        save_path: Optional[Union[str, Path]] = None,
+        save_path: str | Path | None = None,
         title: str = "Risk vs. Coverage (Selective Prediction)",
     ) -> Any:
         """Plot selective risk vs coverage trade-off curve."""
@@ -92,7 +93,14 @@ class ResearchVisualizer:
         coverages = [pt["coverage"] * 100 for pt in curve]
         risks = [pt["risk"] * 100 for pt in curve]
 
-        ax.plot(coverages, risks, marker="s", color="#059669", linewidth=2.2, label="Selective Risk Curve")
+        ax.plot(
+            coverages,
+            risks,
+            marker="s",
+            color="#059669",
+            linewidth=2.2,
+            label="Selective Risk Curve",
+        )
         ax.axhline(5.0, color="#dc2626", linestyle="--", label="Target Error (5%)")
 
         ax.set_xlabel("Coverage (%)", fontsize=11)
@@ -109,4 +117,3 @@ class ResearchVisualizer:
             plt.close(fig)
             return p
         return fig
-

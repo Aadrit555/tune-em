@@ -10,13 +10,14 @@ Supports:
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Sequence
 from enum import Enum
-import math
-from typing import TYPE_CHECKING, Any, Deque, Dict, List, Optional, Sequence
+from typing import TYPE_CHECKING
+
 import numpy as np
 from pydantic import BaseModel, Field
 
-from anydecision.calibration.metrics import compute_brier_score, compute_ece, compute_nll
+from anydecision.calibration.metrics import compute_brier_score, compute_ece
 
 if TYPE_CHECKING:
     from anydecision.core.decision import Decision
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 
 class DistributionShiftType(str, Enum):
     """Class of distribution perturbation evaluated."""
+
     IID = "iid"
     DOMAIN_SHIFT = "domain_shift"
     PROMPT_SHIFT = "prompt_shift"
@@ -36,6 +38,7 @@ class DistributionShiftType(str, Enum):
 
 class DistributionShiftReport(BaseModel):
     """Comparative report measuring calibration degradation across distribution shifts."""
+
     shift_type: DistributionShiftType
     source_domain: str
     target_domain: str
@@ -59,7 +62,7 @@ class DistributionShiftReport(BaseModel):
             f"{'Metric':<25} | {'Source':<12} | {'Target (Shifted)':<16} | {'Delta':<12}",
             "-" * 72,
             f"{'Expected Calib Error (ECE)':<25} | {self.source_ece:>10.4f}   | {self.target_ece:>14.4f}   | {self.ece_drift_pct:>+9.1f}%",
-            f"{'Accuracy':<25} | {self.source_accuracy*100:>9.2f}%  | {self.target_accuracy*100:>13.2f}%  | {self.accuracy_drop_pct:>+9.1f}%",
+            f"{'Accuracy':<25} | {self.source_accuracy * 100:>9.2f}%  | {self.target_accuracy * 100:>13.2f}%  | {self.accuracy_drop_pct:>+9.1f}%",
             f"{'Brier Score':<25} | {self.source_brier:>10.4f}   | {self.target_brier:>14.4f}   | {self.target_brier - self.source_brier:>+9.4f}",
             "-" * 72,
             f"Total Variation Shift:       {self.tv_distance_probabilities:.4f}",
@@ -71,9 +74,12 @@ class DistributionShiftReport(BaseModel):
 
 class DriftAlert(BaseModel):
     """Sequential runtime notification when calibration drift exceeds safety limits."""
+
     severity: str = Field(description="'info', 'warning', or 'critical'")
     drift_score: float = Field(description="Normalized statistical drift score [0.0, 1.0].")
-    metric: str = Field(description="Triggering metric, e.g. 'confidence_tv_distance' or 'ece_spike'.")
+    metric: str = Field(
+        description="Triggering metric, e.g. 'confidence_tv_distance' or 'ece_spike'."
+    )
     message: str
     recommended_action: str
 
@@ -93,10 +99,10 @@ class CalibrationDriftMonitor:
         self.critical_threshold = critical_threshold
         self.min_samples_to_eval = min_samples_to_eval
 
-        self._reference_confidences: List[float] = []
-        self._sliding_window: Deque[Decision] = deque(maxlen=window_size)
-        self._sliding_labels: Deque[Optional[str]] = deque(maxlen=window_size)
-        self._drift_history: List[DriftAlert] = []
+        self._reference_confidences: list[float] = []
+        self._sliding_window: deque[Decision] = deque(maxlen=window_size)
+        self._sliding_labels: deque[str | None] = deque(maxlen=window_size)
+        self._drift_history: list[DriftAlert] = []
 
     def set_reference_distribution(self, decisions: Sequence[Decision]) -> None:
         """Initialize baseline confidence distribution from certified calibration set."""
@@ -105,8 +111,8 @@ class CalibrationDriftMonitor:
     def record_decision(
         self,
         decision: Decision,
-        observed_label: Optional[str] = None,
-    ) -> Optional[DriftAlert]:
+        observed_label: str | None = None,
+    ) -> DriftAlert | None:
         """Record live production decision and evaluate whether drift alert triggers."""
         self._sliding_window.append(decision)
         self._sliding_labels.append(observed_label)
@@ -181,9 +187,17 @@ class DistributionShiftEvaluator:
         target_name: str = "target_domain",
     ) -> DistributionShiftReport:
         # Evaluate Source
-        src_decs = [engine.decide(s.question, level="L2" if engine.calibrator else "L1") for s in source_samples]
+        src_decs = [
+            engine.decide(s.question, level="L2" if engine.calibrator else "L1")
+            for s in source_samples
+        ]
         src_confs = np.array([d.confidence for d in src_decs])
-        src_correct = np.array([1 if d.answer == s.ground_truth else 0 for d, s in zip(src_decs, source_samples)])
+        src_correct = np.array(
+            [
+                1 if d.answer == s.ground_truth else 0
+                for d, s in zip(src_decs, source_samples, strict=False)
+            ]
+        )
         src_acc = float(np.mean(src_correct))
         src_ece = compute_ece(src_confs, src_correct)
 
@@ -194,9 +208,17 @@ class DistributionShiftEvaluator:
         src_brier = compute_brier_score(src_probs, src_lbls)
 
         # Evaluate Target
-        tgt_decs = [engine.decide(s.question, level="L2" if engine.calibrator else "L1") for s in target_samples]
+        tgt_decs = [
+            engine.decide(s.question, level="L2" if engine.calibrator else "L1")
+            for s in target_samples
+        ]
         tgt_confs = np.array([d.confidence for d in tgt_decs])
-        tgt_correct = np.array([1 if d.answer == s.ground_truth else 0 for d, s in zip(tgt_decs, target_samples)])
+        tgt_correct = np.array(
+            [
+                1 if d.answer == s.ground_truth else 0
+                for d, s in zip(tgt_decs, target_samples, strict=False)
+            ]
+        )
         tgt_acc = float(np.mean(tgt_correct))
         tgt_ece = compute_ece(tgt_confs, tgt_correct)
 

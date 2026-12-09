@@ -9,7 +9,7 @@ import os
 import time
 import uuid
 from collections import defaultdict, deque
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -38,23 +38,23 @@ class ServiceLimits(BaseModel):
 
 class DecideRequest(BaseModel):
     question: Question
-    level: Optional[str] = "L0"
-    min_confidence: Optional[float] = None
-    target_error: Optional[float] = None
-    allow_abstain: Optional[bool] = True
+    level: str | None = "L0"
+    min_confidence: float | None = None
+    target_error: float | None = None
+    allow_abstain: bool | None = True
     trace: bool = False
 
 
 class BatchDecideRequest(BaseModel):
-    questions: List[Question]
-    level: Optional[str] = "L0"
-    min_confidence: Optional[float] = None
-    target_error: Optional[float] = None
-    allow_abstain: Optional[bool] = True
+    questions: list[Question]
+    level: str | None = "L0"
+    min_confidence: float | None = None
+    target_error: float | None = None
+    allow_abstain: bool | None = True
 
 
 class CalibrateRequest(BaseModel):
-    dataset: List[Dict[str, Any]]
+    dataset: list[dict[str, Any]]
     method: str = "temperature"
 
 
@@ -70,7 +70,7 @@ class _RateLimiter:
 
     def __init__(self, per_minute: int) -> None:
         self.per_minute = per_minute
-        self._hits: Dict[str, deque] = defaultdict(deque)
+        self._hits: dict[str, deque] = defaultdict(deque)
 
     def check(self, key: str) -> bool:
         now = time.monotonic()
@@ -84,9 +84,9 @@ class _RateLimiter:
 
 
 def create_app(
-    engine: Optional[DecisionEngine] = None,
-    admin_api_key: Optional[str] = None,
-    limits: Optional[ServiceLimits] = None,
+    engine: DecisionEngine | None = None,
+    admin_api_key: str | None = None,
+    limits: ServiceLimits | None = None,
 ) -> FastAPI:
     """FastAPI application factory.
 
@@ -95,7 +95,9 @@ def create_app(
     If admin_api_key is None, /calibrate is disabled and returns 403.
     """
     cfg = limits or ServiceLimits()
-    resolved_admin_key = admin_api_key if admin_api_key is not None else os.environ.get("ANYDECISION_ADMIN_KEY")
+    resolved_admin_key = (
+        admin_api_key if admin_api_key is not None else os.environ.get("ANYDECISION_ADMIN_KEY")
+    )
     # Default to mock engine for offline dev/tests, but ALWAYS flag it explicitly.
     active_engine = engine or DecisionEngine(model="mock")
     semaphore = asyncio.Semaphore(cfg.max_concurrency)
@@ -118,13 +120,13 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    def _check_rate(request: Request) -> Optional[JSONResponse]:
+    def _check_rate(request: Request) -> JSONResponse | None:
         rid = request.headers.get("X-Request-ID") or "unknown"
         if not rate_limiter.check("global"):
             return _error_envelope("rate_limited", "Rate limit exceeded. Retry later.", rid, 429)
         return None
 
-    def _validate_question(q: Question) -> Optional[str]:
+    def _validate_question(q: Question) -> str | None:
         if len(q.text or "") > cfg.max_question_chars:
             return f"question.text exceeds {cfg.max_question_chars} characters"
         if len(q.options or []) > cfg.max_options:
@@ -140,11 +142,11 @@ def create_app(
             return False
 
     @app.get("/health")
-    def health_check() -> Dict[str, str]:
+    def health_check() -> dict[str, str]:
         return {"status": "ok", "service": "anydecision"}
 
     @app.get("/model")
-    def get_model_info() -> Dict[str, Any]:
+    def get_model_info() -> dict[str, Any]:
         info = active_engine.metadata.model_dump()
         info["backend"] = info.get("backend_name", "unknown")
         info["is_mock"] = _is_mock()
@@ -167,7 +169,9 @@ def create_app(
         try:
             level = DecisionLevel(req.level) if req.level else None
         except Exception:
-            return _error_envelope("invalid_request", f"Unknown level {req.level!r}.", request_id, 422)
+            return _error_envelope(
+                "invalid_request", f"Unknown level {req.level!r}.", request_id, 422
+            )
         try:
             t0 = time.perf_counter()
             async with semaphore:
@@ -198,16 +202,20 @@ def create_app(
         except Exception:
             logger.exception("decide failed request_id=%s", request_id)
             GLOBAL_METRICS.record_error()
-            return _error_envelope("internal_error", "Decision failed due to an internal error.", request_id, 500)
+            return _error_envelope(
+                "internal_error", "Decision failed due to an internal error.", request_id, 500
+            )
 
-    @app.post("/batch", response_model=List[Decision])
+    @app.post("/batch", response_model=list[Decision])
     async def batch_decide_endpoint(req: BatchDecideRequest, request: Request) -> Any:
         limited = _check_rate(request)
         if limited is not None:
             return limited
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
         if len(req.questions) == 0:
-            return _error_envelope("invalid_request", "questions must not be empty.", request_id, 422)
+            return _error_envelope(
+                "invalid_request", "questions must not be empty.", request_id, 422
+            )
         if len(req.questions) > cfg.max_batch_size:
             return _error_envelope(
                 "invalid_request",
@@ -222,7 +230,9 @@ def create_app(
         try:
             level = DecisionLevel(req.level) if req.level else None
         except Exception:
-            return _error_envelope("invalid_request", f"Unknown level {req.level!r}.", request_id, 422)
+            return _error_envelope(
+                "invalid_request", f"Unknown level {req.level!r}.", request_id, 422
+            )
         try:
             t0 = time.perf_counter()
             async with semaphore:
@@ -253,13 +263,15 @@ def create_app(
         except Exception:
             logger.exception("batch decide failed request_id=%s", request_id)
             GLOBAL_METRICS.record_error()
-            return _error_envelope("internal_error", "Batch decision failed due to an internal error.", request_id, 500)
+            return _error_envelope(
+                "internal_error", "Batch decision failed due to an internal error.", request_id, 500
+            )
 
     @app.post("/calibrate")
     def calibrate_endpoint(
         req: CalibrateRequest,
         request: Request,
-        x_api_key: Optional[str] = Header(default=None, alias="X-API-Key"),
+        x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     ) -> Any:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
         if not resolved_admin_key:
@@ -270,7 +282,9 @@ def create_app(
                 403,
             )
         if not hmac.compare_digest(x_api_key or "", resolved_admin_key):
-            return _error_envelope("forbidden", "Invalid or missing admin API key.", request_id, 403)
+            return _error_envelope(
+                "forbidden", "Invalid or missing admin API key.", request_id, 403
+            )
         # Bound calibration payloads: dataset size + method allowlist.
         if len(req.dataset) == 0 or len(req.dataset) > 5000:
             return _error_envelope(
@@ -294,10 +308,12 @@ def create_app(
         except Exception:
             logger.exception("calibrate failed request_id=%s", request_id)
             GLOBAL_METRICS.record_error()
-            return _error_envelope("internal_error", "Calibration failed due to an internal error.", request_id, 500)
+            return _error_envelope(
+                "internal_error", "Calibration failed due to an internal error.", request_id, 500
+            )
 
     @app.get("/metrics")
-    def metrics_endpoint() -> Dict[str, Any]:
+    def metrics_endpoint() -> dict[str, Any]:
         return GLOBAL_METRICS.to_dict()
 
     @app.get("/metrics/prometheus")

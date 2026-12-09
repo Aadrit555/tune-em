@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import hashlib
-from typing import Any, Dict, List, NamedTuple, Optional
-import numpy as np
+from typing import Any, NamedTuple
 
 
 class LabeledObservation(NamedTuple):
     question_id: str
-    probabilities: Dict[str, float]
+    probabilities: dict[str, float]
     prediction: str
     label: str
-    metadata: Dict[str, Any]
+    metadata: dict[str, Any]
 
 
 class ObservationBuffer:
@@ -20,20 +19,20 @@ class ObservationBuffer:
 
     def __init__(self, max_capacity: int = 5000) -> None:
         self.max_capacity = max_capacity
-        self.observations: List[LabeledObservation] = []
+        self.observations: list[LabeledObservation] = []
         self._forbidden_eval_ids: set[str] = set()
 
-    def register_evaluation_split(self, question_ids: List[str]) -> None:
+    def register_evaluation_split(self, question_ids: list[str]) -> None:
         """Register question IDs designated for evaluation/test to permanently forbid accidental leakage."""
         self._forbidden_eval_ids.update(question_ids)
 
     def add(
         self,
         question_id: str,
-        probabilities: Dict[str, float],
+        probabilities: dict[str, float],
         prediction: str,
         label: str,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         """Add an observation, enforcing split integrity."""
         if question_id in self._forbidden_eval_ids:
@@ -64,6 +63,5 @@ class ObservationBuffer:
         """Compute SHA256 integrity hash of all buffered observations."""
         h = hashlib.sha256()
         for obs in self.observations:
-            h.update(f"{obs.question_id}:{obs.label}".encode("utf-8"))
+            h.update(f"{obs.question_id}:{obs.label}".encode())
         return h.hexdigest()
-

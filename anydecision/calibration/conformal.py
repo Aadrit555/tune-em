@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 
 
@@ -46,8 +47,8 @@ class ConformalPredictor:
     def predict_set(
         self,
         probabilities: np.ndarray,
-        option_keys: List[str],
-    ) -> List[str]:
+        option_keys: list[str],
+    ) -> list[str]:
         """Construct prediction set C(x) = {y : 1 - p(y|x) <= q_hat}."""
         probs = np.asarray(probabilities, dtype=np.float64)
         if not self.fitted:
@@ -68,7 +69,7 @@ class ConformalPredictor:
 
         return pred_set
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "conformal_predictor",
             "alpha": self.alpha,
@@ -78,10 +79,9 @@ class ConformalPredictor:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> ConformalPredictor:
+    def from_dict(cls, data: dict[str, Any]) -> ConformalPredictor:
         inst = cls(alpha=data.get("alpha", 0.10))
         inst.q_hat = data.get("q_hat", 1.0)
         inst.n_cal = data.get("n_cal", 0)
         inst.fitted = data.get("fitted", True)
         return inst
-

@@ -8,15 +8,35 @@ the ViZDoom arena where waves of demons charge in real time.
 from __future__ import annotations
 
 import argparse
+
 from anydecision.games.vizdoom_env import ViZDoomDecisionRunner
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Live Interactive ViZDoom AI Combat Runner")
-    parser.add_argument("scenario", nargs="?", default="defend_the_center", help="ViZDoom scenario name or authentic IWAD map (e.g. defend_the_center, deadly_corridor, basic, E1M1)")
-    parser.add_argument("episodes", nargs="?", type=int, default=2, help="Number of episodes to run (default: 2)")
-    parser.add_argument("--skill", "-k", type=int, default=4, help="Doom skill level: 1 (Easy) to 5 (Nightmare), default 4 (Ultra-Violence)")
-    parser.add_argument("--steps", "-s", type=int, default=1200, help="Max decision steps per episode (default: 1200)")
+    parser.add_argument(
+        "scenario",
+        nargs="?",
+        default="defend_the_center",
+        help="ViZDoom scenario name or authentic IWAD map (e.g. defend_the_center, deadly_corridor, basic, E1M1)",
+    )
+    parser.add_argument(
+        "episodes", nargs="?", type=int, default=2, help="Number of episodes to run (default: 2)"
+    )
+    parser.add_argument(
+        "--skill",
+        "-k",
+        type=int,
+        default=4,
+        help="Doom skill level: 1 (Easy) to 5 (Nightmare), default 4 (Ultra-Violence)",
+    )
+    parser.add_argument(
+        "--steps",
+        "-s",
+        type=int,
+        default=1200,
+        help="Max decision steps per episode (default: 1200)",
+    )
     parser.add_argument("--wad", "-w", type=str, default=None, help="Optional custom DOOM.WAD path")
 
     args = parser.parse_args()

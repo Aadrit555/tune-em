@@ -93,9 +93,9 @@ utility_matrix = UtilityMatrix(
     actions=["approve", "block", "escalate_to_analyst"],
     states=["legitimate", "fraudulent"],
     matrix=[
-        [  10.0, -1000.0],  # approve
-        [ -25.0,    50.0],  # block
-        [  -5.0,    -5.0],  # escalate_to_analyst
+        [10.0, -1000.0],  # approve
+        [-25.0, 50.0],  # block
+        [-5.0, -5.0],  # escalate_to_analyst
     ],
 )
 
@@ -109,10 +109,12 @@ decision = engine.decide(
 
 print(decision.summary())
 # Decision: 'fraudulent' (confidence: 91.20%, uncertainty: 0.088, level: L1)
-print(f"Selected Action:  {decision.selected_action}")   # escalate_to_analyst
+print(f"Selected Action:  {decision.selected_action}")  # escalate_to_analyst
 print(f"Action Regret:    {decision.action_regret:.2f}")
-print(f"Risk Guarantee:   {decision.risk_guarantee}")    # Certified finite-sample upper bound
-print(f"Raw Vocab Logprob:{decision.raw_vocab_logprob}") # Unconstrained model log P(token | prompt)
+print(f"Risk Guarantee:   {decision.risk_guarantee}")  # Certified finite-sample upper bound
+print(
+    f"Raw Vocab Logprob:{decision.raw_vocab_logprob}"
+)  # Unconstrained model log P(token | prompt)
 ```
 
 ---
@@ -147,10 +149,12 @@ Tune-EM provides an authoritative candidate alignment engine that inspects prefi
 from anydecision.scoring import tokenize_candidate, tokenize_candidate_set
 
 # Resolves exact token IDs, boundary status, and multi-token requirements
-cand_info = tokenize_candidate(tokenizer, prompt="Classify language:\nAnswer: ", candidate_text="C++")
-print(cand_info.is_multi_token)       # True (encodes to [' C', '++'])
+cand_info = tokenize_candidate(
+    tokenizer, prompt="Classify language:\nAnswer: ", candidate_text="C++"
+)
+print(cand_info.is_multi_token)  # True (encodes to [' C', '++'])
 print(cand_info.candidate_token_ids)  # [327, 4880]
-print(cand_info.alignment_status)     # 'boundary_whitespace_merged'
+print(cand_info.alignment_status)  # 'boundary_whitespace_merged'
 ```
 
 ### 2. Sound Sequence Scoring (`anydecision.scoring.sequence`)
@@ -171,10 +175,10 @@ from anydecision.scoring import SequenceScorer, SequenceScoringMethod
 scorer = SequenceScorer(method=SequenceScoringMethod.LENGTH_NORMALIZED, length_penalty_alpha=0.7)
 res = scorer.score_sequence([-0.25, -0.45, -0.80])
 
-print(res.joint_logprob)              # -1.50 (Exact mathematical joint log-likelihood)
-print(res.mean_logprob)               # -0.50 (Per-token heuristic)
-print(res.length_normalized_score)    # -1.27 (Length-penalized ranking metric)
-print(res.score)                      # -1.27 (Effective score)
+print(res.joint_logprob)  # -1.50 (Exact mathematical joint log-likelihood)
+print(res.mean_logprob)  # -0.50 (Per-token heuristic)
+print(res.length_normalized_score)  # -1.27 (Length-penalized ranking metric)
+print(res.score)  # -1.27 (Effective score)
 ```
 
 ---
@@ -240,10 +244,10 @@ scp = SelectiveConformalPredictor(risk_limit=0.05, min_coverage=0.75, delta=0.05
 scp.fit(validation_probabilities, validation_labels, candidate_keys=["no", "yes"])
 
 result = scp.predict({"no": 0.03, "yes": 0.97})
-print(result.selected)          # True (safe for automated execution)
-print(result.risk_guarantee)    # 0.048 (Certified finite-sample upper bound)
-print(result.guarantee_type)    # 'formal_conformal'
-print(result.prediction_set)    # ['yes'] (Conformal coverage set)
+print(result.selected)  # True (safe for automated execution)
+print(result.risk_guarantee)  # 0.048 (Certified finite-sample upper bound)
+print(result.guarantee_type)  # 'formal_conformal'
+print(result.prediction_set)  # ['yes'] (Conformal coverage set)
 ```
 
 ---
@@ -266,9 +270,9 @@ matrix = UtilityMatrix(
     actions=["deploy_code", "hold_for_qa", "rollback"],
     states=["safe", "breaking_defect"],
     matrix=[
-        [ 100.0, -10000.0],  # deploy_code (catastrophic if defect exists)
-        [  10.0,      0.0],  # hold_for_qa
-        [ -50.0,    500.0],  # rollback
+        [100.0, -10000.0],  # deploy_code (catastrophic if defect exists)
+        [10.0, 0.0],  # hold_for_qa
+        [-50.0, 500.0],  # rollback
     ],
 )
 
@@ -276,7 +280,9 @@ matrix = UtilityMatrix(
 # EU(deploy) = 0.95(100) + 0.05(-10000) = 95 - 500 = -405.0
 # EU(hold)   = 0.95(10)  + 0.05(0)      = 9.5
 # The runtime chooses 'hold_for_qa' despite 'safe' being the 95% likely state.
-best_act, best_eu, regret, eus = matrix.select_optimal_action({"safe": 0.95, "breaking_defect": 0.05})
+best_act, best_eu, regret, eus = matrix.select_optimal_action(
+    {"safe": 0.95, "breaking_defect": 0.05}
+)
 print(best_act)  # 'hold_for_qa'
 ```
 

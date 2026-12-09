@@ -14,13 +14,11 @@ Architecture:
 
 from __future__ import annotations
 
-import math
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+
 import numpy as np
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-from pydantic import BaseModel, Field
 
 
 class NonAutoregressiveDecisionHead(nn.Module):
@@ -58,23 +56,23 @@ class NonAutoregressiveDecisionHead(nn.Module):
 
     def forward(
         self,
-        context_hidden: torch.Tensor,       # [Batch, Hidden]
-        candidate_embeddings: torch.Tensor, # [Num_Choices, Hidden]
+        context_hidden: torch.Tensor,  # [Batch, Hidden]
+        candidate_embeddings: torch.Tensor,  # [Num_Choices, Hidden]
     ) -> torch.Tensor:
         """Compute non-autoregressive logit scores over candidate choices."""
         batch_size = context_hidden.size(0)
         num_choices = candidate_embeddings.size(0)
 
         # Project representations
-        ctx_feat = self.context_proj(context_hidden)     # [B, Proj]
-        opt_feat = self.option_proj(candidate_embeddings) # [C, Proj]
+        ctx_feat = self.context_proj(context_hidden)  # [B, Proj]
+        opt_feat = self.option_proj(candidate_embeddings)  # [C, Proj]
 
         # Expand for pairwise bilinear scoring
-        ctx_expanded = ctx_feat.unsqueeze(1).expand(-1, num_choices, -1) # [B, C, Proj]
-        opt_expanded = opt_feat.unsqueeze(0).expand(batch_size, -1, -1) # [B, C, Proj]
+        ctx_expanded = ctx_feat.unsqueeze(1).expand(-1, num_choices, -1)  # [B, C, Proj]
+        opt_expanded = opt_feat.unsqueeze(0).expand(batch_size, -1, -1)  # [B, C, Proj]
 
         # Compute raw logits
-        logits = self.bilinear_scorer(ctx_expanded, opt_expanded).squeeze(-1) # [B, C]
+        logits = self.bilinear_scorer(ctx_expanded, opt_expanded).squeeze(-1)  # [B, C]
 
         # Apply temperature
         scaled_logits = logits / torch.clamp(self.temperature, min=0.05, max=10.0)
@@ -100,7 +98,7 @@ class FastOptionScorer:
         words = text.lower().split()
         for idx, w in enumerate(words):
             h = hash(w) % self.hidden_dim
-            weight = 1.0 / (idx + 1)**0.3
+            weight = 1.0 / (idx + 1) ** 0.3
             vec[h] += weight
 
         norm = np.linalg.norm(vec)
@@ -111,15 +109,15 @@ class FastOptionScorer:
         context_text: str,
         candidate_options: Sequence[str],
         temperature: float = 1.0,
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """Compute non-autoregressive probability distribution across candidate choices in <2ms."""
         ctx_vec = self.encode_text(context_text)
-        ctx_proj = np.dot(ctx_vec, self.W_ctx) # [Proj]
+        ctx_proj = np.dot(ctx_vec, self.W_ctx)  # [Proj]
 
         logits = []
         for opt in candidate_options:
             opt_vec = self.encode_text(opt)
-            opt_proj = np.dot(opt_vec, self.W_opt) # [Proj]
+            opt_proj = np.dot(opt_vec, self.W_opt)  # [Proj]
 
             # Cosine + projection dot product
             dot = np.dot(ctx_proj, opt_proj)
@@ -133,5 +131,4 @@ class FastOptionScorer:
         exp_l = np.exp(logit_arr - np.max(logit_arr))
         probs = exp_l / np.sum(exp_l)
 
-        return {opt: float(p) for opt, p in zip(candidate_options, probs)}
-
+        return {opt: float(p) for opt, p in zip(candidate_options, probs, strict=False)}

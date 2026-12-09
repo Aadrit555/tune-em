@@ -2,23 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
 from anydecision.core.policies import AbstentionPolicy
 
 
 class AbstentionController:
     """Manages selective prediction and decides whether to output a decision or abstain."""
 
-    def __init__(self, policy: Optional[AbstentionPolicy] = None) -> None:
+    def __init__(self, policy: AbstentionPolicy | None = None) -> None:
         self.policy = policy or AbstentionPolicy()
 
     def evaluate(
         self,
         confidence: float,
-        probabilities: Dict[str, float],
+        probabilities: dict[str, float],
         calibrated_risk: float,
-        policy_override: Optional[AbstentionPolicy] = None,
-    ) -> Tuple[bool, Optional[str]]:
+        policy_override: AbstentionPolicy | None = None,
+    ) -> tuple[bool, str | None]:
         """Determine whether to abstain.
 
         Returns:
@@ -33,8 +32,8 @@ class AbstentionController:
 
 
 def find_optimal_rejection_threshold(
-    val_confidences: List[float],
-    val_accuracies: List[float],
+    val_confidences: list[float],
+    val_accuracies: list[float],
     target_error: float = 0.05,
 ) -> float:
     """Find the minimal confidence threshold that guarantees empirical error <= target_error."""
@@ -56,4 +55,3 @@ def find_optimal_rejection_threshold(
             break
 
     return best_th
-

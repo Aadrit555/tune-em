@@ -9,7 +9,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from adapters import describe_item, expected_to_binary, score_levels, von_choices
+from adapters import describe_item, score_levels, von_choices
 
 
 def git_commit() -> str | None:
@@ -47,7 +47,7 @@ def main() -> None:
             items[d["id"]] = d
     wanted = json.load(open(args.splits, encoding="utf-8"))["splits"][args.split]
     if args.max_items is not None:
-        wanted = wanted[:args.max_items]
+        wanted = wanted[: args.max_items]
 
     records = []
     for _id in wanted:
@@ -61,13 +61,18 @@ def main() -> None:
                     choices=von_choices(item),
                     instructions=item["question"].get("instructions", ""),
                 )
-                pred, probs = str(ans.choice), {str(k): float(v) for k, v in ans.probabilities.items()}
+                pred, probs = (
+                    str(ans.choice),
+                    {str(k): float(v) for k, v in ans.probabilities.items()},
+                )
             elif qtype == "noul":
                 # von.judge returns P(condition holds); JevBench noul labels are yes/no.
-                p_true = float(von.judge(
-                    state=item["state"],
-                    instructions=item["question"].get("instructions", ""),
-                ))
+                p_true = float(
+                    von.judge(
+                        state=item["state"],
+                        instructions=item["question"].get("instructions", ""),
+                    )
+                )
                 pred = "yes" if p_true >= 0.5 else "no"
                 probs = {"yes": p_true, "no": 1.0 - p_true}
             elif qtype == "score":
@@ -84,24 +89,42 @@ def main() -> None:
         except Exception as e:  # never invent a prediction on failure
             pred, probs, error = "__error__", {}, f"{type(e).__name__}: {e}"
         lat_ms = (time.perf_counter() - t0) * 1000.0
-        records.append({
-            "id": _id, "tier": item["_tier"], "qtype": qtype,
-            "expected": expected, "pred": pred, "probs": probs,
-            "latency_ms": lat_ms, "error": error,
-        })
+        records.append(
+            {
+                "id": _id,
+                "tier": item["_tier"],
+                "qtype": qtype,
+                "expected": expected,
+                "pred": pred,
+                "probs": probs,
+                "latency_ms": lat_ms,
+                "error": error,
+            }
+        )
         print(f"{_id}: pred={pred} expected={expected} ({lat_ms:.0f} ms)")
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({
-        "experiment": "jevbench_shootout",
-        "entrant": "von-1.3",
-        "entrant_detail": {"sdk": f"von-sdk {sdk_version}", "chains": "default(on)", "weights": "wfzyx/von"},
-        "split": args.split, "seed": 0,
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "commit": git_commit(),
-        "records": records,
-    }, indent=2), encoding="utf-8")
+    out.write_text(
+        json.dumps(
+            {
+                "experiment": "jevbench_shootout",
+                "entrant": "von-1.3",
+                "entrant_detail": {
+                    "sdk": f"von-sdk {sdk_version}",
+                    "chains": "default(on)",
+                    "weights": "wfzyx/von",
+                },
+                "split": args.split,
+                "seed": 0,
+                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "commit": git_commit(),
+                "records": records,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     print(f"wrote {out} ({len(records)} records)")
 
 

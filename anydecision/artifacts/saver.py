@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any
 
 from anydecision.artifacts.schema import ArtifactManifest, IntegrityBlock
 from anydecision.calibration.base import BaseCalibrator
@@ -22,15 +22,17 @@ from anydecision.calibration.vector import VectorScaling
 
 class IncompatibleArtifactError(ValueError):
     """Raised when an artifact cannot be safely loaded due to model or version mismatch."""
+
     pass
 
 
 class IntegrityError(ValueError):
     """Raised when an artifact checksum does not match its payload."""
+
     pass
 
 
-def _compute_payload_hash(payload_dict: Dict[str, Any]) -> str:
+def _compute_payload_hash(payload_dict: dict[str, Any]) -> str:
     """Compute deterministic SHA-256 hash of dict payload."""
     canonical_json = json.dumps(payload_dict, sort_keys=True)
     return hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
@@ -50,11 +52,13 @@ def sign_payload_hash(payload_hash_hex: str, private_key_hex: str) -> str:
     return signature.hex()
 
 
-def verify_payload_signature(payload_hash_hex: str, signature_hex: str, public_key_hex: str) -> bool:
+def verify_payload_signature(
+    payload_hash_hex: str, signature_hex: str, public_key_hex: str
+) -> bool:
     """Verify an Ed25519 signature over a hex payload hash. Requires 'cryptography'."""
     try:
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
         from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     except ImportError as e:
         raise ImportError(
             "Ed25519 verification requires the 'cryptography' package. "
@@ -70,14 +74,14 @@ def verify_payload_signature(payload_hash_hex: str, signature_hex: str, public_k
 
 def save_calibration_artifact(
     calibrator: BaseCalibrator,
-    filepath: Union[str, Path],
+    filepath: str | Path,
     model: str,
     model_revision: str = "main",
     tokenizer_revision: str = "main",
     backend: str = "transformers",
     question_schema: str = "generic",
     training_data_hash: str = "0000000000000000",
-    signing_key_hex: Optional[str] = None,
+    signing_key_hex: str | None = None,
 ) -> ArtifactManifest:
     """Safely serialize a trained calibration head to a versioned JSON artifact.
 
@@ -103,8 +107,8 @@ def save_calibration_artifact(
     }
     sha256 = _compute_payload_hash(payload)
 
-    signature: Optional[str] = None
-    public_key: Optional[str] = None
+    signature: str | None = None
+    public_key: str | None = None
     if signing_key_hex is not None:
         try:
             from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -142,13 +146,13 @@ def save_calibration_artifact(
 
 
 def load_calibration_artifact(
-    filepath: Union[str, Path],
-    expected_model: Optional[str] = None,
-    expected_revision: Optional[str] = None,
+    filepath: str | Path,
+    expected_model: str | None = None,
+    expected_revision: str | None = None,
     verify_integrity: bool = True,
-    trusted_public_key_hex: Optional[str] = None,
+    trusted_public_key_hex: str | None = None,
     require_signature: bool = False,
-) -> Tuple[BaseCalibrator, ArtifactManifest]:
+) -> tuple[BaseCalibrator, ArtifactManifest]:
     """Safely load and validate a calibration artifact.
 
     Validates schema, SHA-256 tamper-detection hash, and model compatibility.
@@ -166,7 +170,7 @@ def load_calibration_artifact(
     manifest = ArtifactManifest.model_validate(data)
 
     # 1. Tamper-detection (SHA-256) check — NOT authenticity on its own.
-    computed_sha: Optional[str] = None
+    computed_sha: str | None = None
     if verify_integrity:
         payload = {
             "model": manifest.model,
@@ -226,4 +230,3 @@ def load_calibration_artifact(
         raise ValueError(f"Unknown calibration head type: {head_type}")
 
     return calibrator, manifest
-

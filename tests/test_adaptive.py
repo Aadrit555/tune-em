@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from anydecision.adaptive.router import AdaptiveComputeConfig, AdaptiveComputeRouter
 from anydecision.core.engine import DecisionEngine
 from anydecision.core.question import Question
@@ -18,10 +16,7 @@ from anydecision.evaluation.economics import (
 def test_adaptive_router_early_exit_l0():
     """Test that highly confident L0 decisions exit early without escalating to L1."""
     engine = DecisionEngine(model="mock")
-    q = Question.choice(
-        "Is payment fraud suspected on this high-value transfer?",
-        ["yes", "no"]
-    )
+    q = Question.choice("Is payment fraud suspected on this high-value transfer?", ["yes", "no"])
     # Set moderate L0 threshold that mock backend easily exceeds
     config = AdaptiveComputeConfig(
         early_exit_l0_confidence=0.40,
@@ -41,8 +36,7 @@ def test_adaptive_router_escalates_to_l1():
     """Test that when L0 confidence is below threshold, router escalates to L1."""
     engine = DecisionEngine(model="mock")
     q = Question.choice(
-        "Categorize ambiguous inquiry",
-        ["billing", "technical", "sales", "general"]
+        "Categorize ambiguous inquiry", ["billing", "technical", "sales", "general"]
     )
     # Require 0.9999 confidence to force escalation from L0 to L1
     config = AdaptiveComputeConfig(
@@ -127,8 +121,12 @@ def test_adaptive_router_never_exceeds_budget_when_escalating():
         decision = engine.decide_adaptive(q, adaptive_config=config)
         assert decision.backend_calls <= budget
         assert decision.exit_reason in (
-            "l0_confident", "l1_confident", "budget_exhausted",
-            "latency_sla", "no_l2_calibrator", "l2_complete",
+            "l0_confident",
+            "l1_confident",
+            "budget_exhausted",
+            "latency_sla",
+            "no_l2_calibrator",
+            "l2_complete",
         )
         assert decision.diagnostics.exit_reason == decision.exit_reason
 

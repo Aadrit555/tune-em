@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any
+
 import numpy as np
 
 
@@ -15,7 +16,7 @@ class BaseCalibrator(ABC):
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[List[str]] = None,
+        option_keys: list[str] | None = None,
     ) -> BaseCalibrator:
         """Fit calibration parameters using labeled validation/calibration data.
 
@@ -31,7 +32,7 @@ class BaseCalibrator(ABC):
         """Transform uncalibrated probabilities [N, K] or [K] into calibrated probabilities."""
         pass
 
-    def calibrate_dict(self, prob_dict: Dict[str, float]) -> Dict[str, float]:
+    def calibrate_dict(self, prob_dict: dict[str, float]) -> dict[str, float]:
         """Convenience method to calibrate a candidate -> probability dictionary."""
         keys = list(prob_dict.keys())
         raw_vals = np.array([prob_dict[k] for k in keys], dtype=np.float64)
@@ -41,16 +42,15 @@ class BaseCalibrator(ABC):
         total = np.sum(calibrated_vals)
         if total > 0:
             calibrated_vals = calibrated_vals / total
-        return {k: float(v) for k, v in zip(keys, calibrated_vals)}
+        return {k: float(v) for k, v in zip(keys, calibrated_vals, strict=False)}
 
     @abstractmethod
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize calibrator parameters to dictionary."""
         pass
 
     @classmethod
     @abstractmethod
-    def from_dict(cls, data: Dict[str, Any]) -> BaseCalibrator:
+    def from_dict(cls, data: dict[str, Any]) -> BaseCalibrator:
         """Instantiate calibrator from serialized dictionary."""
         pass
-

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Sequence
+from collections.abc import Sequence
+
 import numpy as np
 
 
@@ -27,8 +28,8 @@ def normalized_entropy(probabilities: Sequence[float]) -> float:
 
 
 def compute_mutual_information(
-    ensemble_distributions: List[Dict[str, float]],
-    option_keys: List[str],
+    ensemble_distributions: list[dict[str, float]],
+    option_keys: list[str],
 ) -> float:
     """Compute epistemic uncertainty via Mutual Information across ensemble/perturbation runs.
 
@@ -65,4 +66,3 @@ def compute_mutual_information(
     # Mutual Information = Total - Expected
     mi = max(0.0, total_entropy - expected_entropy)
     return float(mi)
-

@@ -11,40 +11,41 @@ Quantifies:
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
 from anydecision.adaptive.router import AdaptiveComputeConfig, AdaptiveComputeRouter
 from anydecision.core.decision import Decision
 from anydecision.core.engine import DecisionEngine
-from anydecision.core.question import Question
 from anydecision.core.types import DecisionLevel
 from anydecision.evaluation.benchmark import BenchmarkSample
 
 
 class EconomicsConfig(BaseModel):
     """Pricing and compute assumptions for cost modeling."""
+
     cost_per_million_tokens: float = Field(
         default=0.50,
-        description="Cost in USD per 1M tokens processed (e.g., hosted/cloud endpoints)."
+        description="Cost in USD per 1M tokens processed (e.g., hosted/cloud endpoints).",
     )
     hardware_cost_per_hour: float = Field(
-        default=1.50,
-        description="Amortized GPU/server cost per hour for self-hosted instances."
+        default=1.50, description="Amortized GPU/server cost per hour for self-hosted instances."
     )
     default_human_review_cost: float = Field(
-        default=0.25,
-        description="Cost in USD for human agent escalation / review per case."
+        default=0.25, description="Cost in USD for human agent escalation / review per case."
     )
     default_error_cost: float = Field(
         default=2.50,
-        description="Estimated loss / penalty in USD for an incorrect uncalibrated decision."
+        description="Estimated loss / penalty in USD for an incorrect uncalibrated decision.",
     )
 
 
 class LevelComparisonRecord(BaseModel):
     """Economics performance record for a single evaluation mode."""
+
     level: str
     accuracy: float
     abstention_rate: float
@@ -59,18 +60,19 @@ class LevelComparisonRecord(BaseModel):
 
 class DecisionEconomicsReport(BaseModel):
     """Structured report comparing compute, latency, safety, and dollar economics."""
+
     total_samples: int
     adaptive_accuracy: float
     adaptive_abstention_rate: float
     early_exit_savings_pct: float
-    compute_path_distribution: Dict[str, int]
+    compute_path_distribution: dict[str, int]
     mean_adaptive_latency_ms: float
     mean_adaptive_backend_calls: float
     safe_decisions_per_sec: float
     cost_per_1k_decisions_usd: float
-    levels_comparison: List[LevelComparisonRecord]
-    latency_accuracy_frontier: List[Dict[str, Any]]
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    levels_comparison: list[LevelComparisonRecord]
+    latency_accuracy_frontier: list[dict[str, Any]]
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     def summary(self) -> str:
         lines = [
@@ -91,15 +93,17 @@ class DecisionEconomicsReport(BaseModel):
             pct = (count / max(1, self.total_samples)) * 100.0
             lines.append(f"  * Path [{path}]: {count:,} ({pct:.1f}%)")
 
-        lines.extend([
-            "",
-            "--- Multi-Level Economic Efficiency Frontier ---",
-            f"{'Level':<10} | {'Accuracy':<10} | {'Mean Lat (ms)':<14} | {'Calls':<8} | {'Cost/1k USD':<12} | {'Safe Dec/s':<10}",
-            "-" * 72,
-        ])
+        lines.extend(
+            [
+                "",
+                "--- Multi-Level Economic Efficiency Frontier ---",
+                f"{'Level':<10} | {'Accuracy':<10} | {'Mean Lat (ms)':<14} | {'Calls':<8} | {'Cost/1k USD':<12} | {'Safe Dec/s':<10}",
+                "-" * 72,
+            ]
+        )
         for rec in self.levels_comparison:
             lines.append(
-                f"{rec.level:<10} | {rec.accuracy*100:>8.2f}% | {rec.mean_latency_ms:>12.2f} | "
+                f"{rec.level:<10} | {rec.accuracy * 100:>8.2f}% | {rec.mean_latency_ms:>12.2f} | "
                 f"{rec.mean_backend_calls:>6.1f} | ${rec.cost_per_1k_decisions_usd:>10.4f} | {rec.safe_decisions_per_sec:>9.1f}"
             )
         lines.append("==================================================================")
@@ -112,8 +116,8 @@ class DecisionEconomicsEvaluator:
     def __init__(
         self,
         engine: DecisionEngine,
-        economics_config: Optional[EconomicsConfig] = None,
-        adaptive_config: Optional[AdaptiveComputeConfig] = None,
+        economics_config: EconomicsConfig | None = None,
+        adaptive_config: AdaptiveComputeConfig | None = None,
     ) -> None:
         self.engine = engine
         self.config = economics_config or EconomicsConfig()
@@ -130,8 +134,8 @@ class DecisionEconomicsEvaluator:
             raise ValueError("Evaluation samples sequence cannot be empty.")
 
         # 1. Run Adaptive Compute Decisions
-        adaptive_decisions: List[Decision] = []
-        path_counts: Dict[str, int] = {}
+        adaptive_decisions: list[Decision] = []
+        path_counts: dict[str, int] = {}
         t0_adaptive = time.perf_counter()
 
         for sample in samples:
@@ -144,7 +148,8 @@ class DecisionEconomicsEvaluator:
 
         # Accuracy & Safety
         correct = sum(
-            1 for d, s in zip(adaptive_decisions, samples)
+            1
+            for d, s in zip(adaptive_decisions, samples, strict=False)
             if not d.abstained and d.answer == s.ground_truth
         )
         abstained = sum(1 for d in adaptive_decisions if d.abstained)
@@ -168,8 +173,8 @@ class DecisionEconomicsEvaluator:
         cost_per_1k = (total_direct_cost / n) * 1000.0
 
         # 2. Compare against static levels if requested
-        comparison_records: List[LevelComparisonRecord] = []
-        frontier_points: List[Dict[str, float]] = []
+        comparison_records: list[LevelComparisonRecord] = []
+        frontier_points: list[dict[str, float]] = []
 
         levels_to_test = [DecisionLevel.L0, DecisionLevel.L1]
         if self.engine.calibrator is not None:
@@ -179,11 +184,13 @@ class DecisionEconomicsEvaluator:
         worst_case_calls_per_sample = 4 if DecisionLevel.L1 in levels_to_test else 1
         total_worst_case_calls = n * worst_case_calls_per_sample
         actual_adaptive_calls = sum(calls)
-        savings_pct = max(0.0, 100.0 * (1.0 - (actual_adaptive_calls / max(1, total_worst_case_calls))))
+        savings_pct = max(
+            0.0, 100.0 * (1.0 - (actual_adaptive_calls / max(1, total_worst_case_calls)))
+        )
 
         if compare_static_levels:
             for lvl in levels_to_test:
-                lvl_decs: List[Decision] = []
+                lvl_decs: list[Decision] = []
                 t0_lvl = time.perf_counter()
                 for s in samples:
                     d = self.engine.decide(s.question, level=lvl)
@@ -191,7 +198,8 @@ class DecisionEconomicsEvaluator:
                 lvl_time = max(1e-6, time.perf_counter() - t0_lvl)
 
                 lvl_correct = sum(
-                    1 for d, s in zip(lvl_decs, samples)
+                    1
+                    for d, s in zip(lvl_decs, samples, strict=False)
                     if not d.abstained and d.answer == s.ground_truth
                 )
                 lvl_abstained = sum(1 for d in lvl_decs if d.abstained)
@@ -201,11 +209,12 @@ class DecisionEconomicsEvaluator:
                 lvl_safe_per_sec = lvl_correct / lvl_time
 
                 lvl_calls = [
-                    d.diagnostics.number_of_backend_calls if d.diagnostics else 1
-                    for d in lvl_decs
+                    d.diagnostics.number_of_backend_calls if d.diagnostics else 1 for d in lvl_decs
                 ]
                 lvl_latencies = [
-                    d.diagnostics.latency_ms if (d.diagnostics and d.diagnostics.latency_ms > 0) else (lvl_time / n * 1000)
+                    d.diagnostics.latency_ms
+                    if (d.diagnostics and d.diagnostics.latency_ms > 0)
+                    else (lvl_time / n * 1000)
                     for d in lvl_decs
                 ]
                 m_calls = float(np.mean(lvl_calls))
@@ -213,7 +222,9 @@ class DecisionEconomicsEvaluator:
                 p95_lat = float(np.percentile(lvl_latencies, 95))
                 m_tok = m_calls * (sum(len(s.question.text.split()) for s in samples) / n + 20)
 
-                lvl_cost_usd = ((m_tok * n) / 1_000_000.0) * self.config.cost_per_million_tokens + (lvl_time / 3600.0) * self.config.hardware_cost_per_hour
+                lvl_cost_usd = ((m_tok * n) / 1_000_000.0) * self.config.cost_per_million_tokens + (
+                    lvl_time / 3600.0
+                ) * self.config.hardware_cost_per_hour
                 lvl_cost_per_1k = (lvl_cost_usd / n) * 1000.0
 
                 # Value: reward correct, penalize errors, penalize review
@@ -239,13 +250,15 @@ class DecisionEconomicsEvaluator:
                         net_economic_value_per_1k_usd=net_val_1k,
                     )
                 )
-                frontier_points.append({
-                    "level": lvl.value,
-                    "accuracy": lvl_acc,
-                    "latency_ms": m_lat,
-                    "calls": m_calls,
-                    "cost_per_1k": lvl_cost_per_1k,
-                })
+                frontier_points.append(
+                    {
+                        "level": lvl.value,
+                        "accuracy": lvl_acc,
+                        "latency_ms": m_lat,
+                        "calls": m_calls,
+                        "cost_per_1k": lvl_cost_per_1k,
+                    }
+                )
 
         # Add adaptive to comparison table
         adaptive_net_val = (
@@ -267,13 +280,15 @@ class DecisionEconomicsEvaluator:
             net_economic_value_per_1k_usd=(adaptive_net_val / n) * 1000.0,
         )
         comparison_records.append(adaptive_rec)
-        frontier_points.append({
-            "level": "Adaptive",
-            "accuracy": adaptive_acc,
-            "latency_ms": mean_lat,
-            "calls": mean_calls,
-            "cost_per_1k": cost_per_1k,
-        })
+        frontier_points.append(
+            {
+                "level": "Adaptive",
+                "accuracy": adaptive_acc,
+                "latency_ms": mean_lat,
+                "calls": mean_calls,
+                "cost_per_1k": cost_per_1k,
+            }
+        )
 
         return DecisionEconomicsReport(
             total_samples=n,

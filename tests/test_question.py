@@ -1,6 +1,7 @@
 """Unit tests for typed Question factory methods and schemas."""
 
 import pytest
+
 from anydecision.core.question import Question
 from anydecision.core.types import AnswerType, OptionDefinition, ReadoutStrategy
 
@@ -147,4 +148,3 @@ def test_question_multi_choice_independent_evaluation():
     for lbl in decision.labels:
         assert decision.probabilities[lbl] >= 0.40
     assert decision.backend_calls == 3
-

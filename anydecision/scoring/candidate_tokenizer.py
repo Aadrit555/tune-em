@@ -11,7 +11,9 @@ Handles:
 from __future__ import annotations
 
 import string
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -24,13 +26,12 @@ class CandidateTokenInfo(BaseModel):
     prompt_token_count: int = Field(
         description="Index in full_token_ids where candidate tokens begin."
     )
-    candidate_token_ids: List[int] = Field(
-        default_factory=list,
-        description="Exact token IDs corresponding to the candidate span."
+    candidate_token_ids: list[int] = Field(
+        default_factory=list, description="Exact token IDs corresponding to the candidate span."
     )
-    full_token_ids: List[int] = Field(
+    full_token_ids: list[int] = Field(
         default_factory=list,
-        description="Full token IDs for the concatenated prompt and candidate."
+        description="Full token IDs for the concatenated prompt and candidate.",
     )
     is_multi_token: bool = Field(
         description="True if candidate consists of more than 1 token in prompt context."
@@ -38,9 +39,7 @@ class CandidateTokenInfo(BaseModel):
     is_empty: bool = Field(
         description="True if candidate text or candidate token sequence is empty."
     )
-    is_whitespace: bool = Field(
-        description="True if candidate string is solely whitespace."
-    )
+    is_whitespace: bool = Field(description="True if candidate string is solely whitespace.")
     is_punctuation: bool = Field(
         description="True if candidate text consists entirely of punctuation characters."
     )
@@ -58,10 +57,18 @@ def format_prompt_candidate_text(prompt: str, candidate_text: str) -> str:
         return prompt
 
     if prompt.endswith(" ") or prompt.endswith("\t") or prompt.endswith("\n"):
-        if candidate_text.startswith(" ") or candidate_text.startswith("\t") or candidate_text.startswith("\n"):
+        if (
+            candidate_text.startswith(" ")
+            or candidate_text.startswith("\t")
+            or candidate_text.startswith("\n")
+        ):
             return prompt + candidate_text.lstrip(" \t\n")
         return prompt + candidate_text
-    elif candidate_text.startswith(" ") or candidate_text.startswith("\t") or candidate_text.startswith("\n"):
+    elif (
+        candidate_text.startswith(" ")
+        or candidate_text.startswith("\t")
+        or candidate_text.startswith("\n")
+    ):
         return prompt + candidate_text
     else:
         # Neither has whitespace boundary.
@@ -88,14 +95,17 @@ def tokenize_candidate(
     Returns:
         CandidateTokenInfo detailing token IDs, multi-token status, and alignment status.
     """
-    is_empty = len(candidate_text.strip()) == 0
     is_whitespace = bool(candidate_text and candidate_text.isspace())
     clean_text = candidate_text.strip()
     is_punctuation = bool(clean_text and all(c in string.punctuation for c in clean_text))
     is_unicode = any(ord(c) > 127 for c in candidate_text)
 
     if not candidate_text:
-        prompt_ids = tokenizer.encode(prompt, add_special_tokens=False) if hasattr(tokenizer, "encode") else []
+        prompt_ids = (
+            tokenizer.encode(prompt, add_special_tokens=False)
+            if hasattr(tokenizer, "encode")
+            else []
+        )
         return CandidateTokenInfo(
             key=candidate_key,
             text=candidate_text,
@@ -119,7 +129,7 @@ def tokenize_candidate(
         prompt_ids = list(tokenizer.encode(prompt, add_special_tokens=False))
         p_len = len(prompt_ids)
 
-        cand_ids: List[int] = []
+        cand_ids: list[int] = []
         alignment_status: str
 
         # 1. Exact prompt prefix match
@@ -141,7 +151,9 @@ def tokenize_candidate(
                 matched_idx = None
                 if hasattr(tokenizer, "decode"):
                     for i in range(len(full_ids)):
-                        decoded_prefix = tokenizer.decode(full_ids[:i], skip_special_tokens=True).rstrip()
+                        decoded_prefix = tokenizer.decode(
+                            full_ids[:i], skip_special_tokens=True
+                        ).rstrip()
                         if decoded_prefix == p_strip:
                             matched_idx = i
                             break
@@ -152,7 +164,11 @@ def tokenize_candidate(
                     alignment_status = "boundary_decoded_match"
                 else:
                     # 4. Fallback direct encode with leading whitespace if needed
-                    cand_prep = (" " + candidate_text) if not candidate_text.startswith(" ") else candidate_text
+                    cand_prep = (
+                        (" " + candidate_text)
+                        if not candidate_text.startswith(" ")
+                        else candidate_text
+                    )
                     cand_ids = list(tokenizer.encode(cand_prep, add_special_tokens=False))
                     cand_start = max(0, len(full_ids) - len(cand_ids))
                     alignment_status = "fallback_direct_encode"
@@ -195,8 +211,8 @@ def tokenize_candidate(
 def tokenize_candidate_set(
     tokenizer: Any,
     prompt: str,
-    candidate_strings: Dict[str, str],
-) -> Dict[str, CandidateTokenInfo]:
+    candidate_strings: dict[str, str],
+) -> dict[str, CandidateTokenInfo]:
     """Tokenize and align all candidates for a given prompt."""
     return {
         key: tokenize_candidate(tokenizer, prompt, text, candidate_key=key)
@@ -207,7 +223,7 @@ def tokenize_candidate_set(
 def requires_sequence_scoring_for_candidates(
     tokenizer: Any,
     prompt: str,
-    candidate_strings: Dict[str, str],
+    candidate_strings: dict[str, str],
 ) -> bool:
     """Check whether any candidate in the set requires multi-token sequence scoring."""
     for key, text in candidate_strings.items():
@@ -219,7 +235,7 @@ def requires_sequence_scoring_for_candidates(
 
 def get_shared_prefix_token_ids(
     token_infos: Sequence[CandidateTokenInfo],
-) -> List[int]:
+) -> list[int]:
     """Find shared prefix token IDs among candidates, if any."""
     if not token_infos:
         return []

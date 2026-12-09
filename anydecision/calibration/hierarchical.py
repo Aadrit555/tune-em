@@ -13,7 +13,9 @@ Guarantees robust calibration even in cold-start or low-sample regimes.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -24,8 +26,9 @@ from anydecision.scoring.normalization import softmax
 
 class HierarchicalDiagnostics(BaseModel):
     """Observable shrinkage breakdown for a calibrated query."""
-    question_id: Optional[str] = None
-    group_id: Optional[str] = None
+
+    question_id: str | None = None
+    group_id: str | None = None
     local_sample_count: int
     shrinkage_weight_lambda: float
     local_temperature: float
@@ -50,17 +53,17 @@ class HierarchicalCalibrator(BaseCalibrator):
         self.shrinkage_prior_n0 = shrinkage_prior_n0
         self.min_samples_local = min_samples_local
         self.global_calibrator = TemperatureScaling()
-        self.group_calibrators: Dict[str, TemperatureScaling] = {}
-        self.group_sample_counts: Dict[str, int] = {}
-        self.local_temperatures: Dict[str, float] = {}
-        self.local_sample_counts: Dict[str, int] = {}
+        self.group_calibrators: dict[str, TemperatureScaling] = {}
+        self.group_sample_counts: dict[str, int] = {}
+        self.local_temperatures: dict[str, float] = {}
+        self.local_sample_counts: dict[str, int] = {}
         self.fitted = False
 
     def fit(
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[Sequence[str]] = None,
+        option_keys: Sequence[str] | None = None,
     ) -> HierarchicalCalibrator:
         """Fit root global temperature scaling calibrator."""
         return self.fit_global(probabilities, labels, option_keys)
@@ -73,7 +76,7 @@ class HierarchicalCalibrator(BaseCalibrator):
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[Sequence[str]] = None,
+        option_keys: Sequence[str] | None = None,
     ) -> HierarchicalCalibrator:
         """Fit the root global temperature scaling calibrator."""
         self.global_calibrator.fit(probabilities, labels, option_keys)
@@ -85,7 +88,7 @@ class HierarchicalCalibrator(BaseCalibrator):
         group_id: str,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[Sequence[str]] = None,
+        option_keys: Sequence[str] | None = None,
     ) -> None:
         """Fit group-level calibrator with empirical shrinkage toward global root."""
         cal = TemperatureScaling()
@@ -112,8 +115,8 @@ class HierarchicalCalibrator(BaseCalibrator):
 
     def resolve_effective_temperature(
         self,
-        group_id: Optional[str] = None,
-        question_id: Optional[str] = None,
+        group_id: str | None = None,
+        question_id: str | None = None,
     ) -> tuple[float, HierarchicalDiagnostics]:
         """Compute effective shrunk temperature and return diagnostic trace."""
         global_t = self.global_calibrator.temperature if self.global_calibrator.fitted else 1.0
@@ -127,7 +130,9 @@ class HierarchicalCalibrator(BaseCalibrator):
 
         # 2. Check local question temperature and apply shrinkage
         n_local = self.local_sample_counts.get(question_id, 0) if question_id else 0
-        raw_local_t = self.local_temperatures.get(question_id, parent_t) if question_id else parent_t
+        raw_local_t = (
+            self.local_temperatures.get(question_id, parent_t) if question_id else parent_t
+        )
 
         if n_local >= self.min_samples_local:
             lam = float(n_local / (n_local + self.shrinkage_prior_n0))
@@ -151,10 +156,10 @@ class HierarchicalCalibrator(BaseCalibrator):
 
     def calibrate_dict(
         self,
-        probabilities: Dict[str, float],
-        group_id: Optional[str] = None,
-        question_id: Optional[str] = None,
-    ) -> Dict[str, float]:
+        probabilities: dict[str, float],
+        group_id: str | None = None,
+        question_id: str | None = None,
+    ) -> dict[str, float]:
         """Calibrate probabilities using the hierarchically shrunk temperature."""
         eff_t, _ = self.resolve_effective_temperature(group_id=group_id, question_id=question_id)
         keys = list(probabilities.keys())
@@ -165,9 +170,9 @@ class HierarchicalCalibrator(BaseCalibrator):
         scaled_logits = logits / max(1e-4, eff_t)
         calibrated_p = softmax(scaled_logits)
 
-        return {k: float(p) for k, p in zip(keys, calibrated_p)}
+        return {k: float(p) for k, p in zip(keys, calibrated_p, strict=False)}
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": self.type,
             "shrinkage_prior_n0": self.shrinkage_prior_n0,
@@ -178,7 +183,7 @@ class HierarchicalCalibrator(BaseCalibrator):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> HierarchicalCalibrator:
+    def from_dict(cls, data: dict[str, Any]) -> HierarchicalCalibrator:
         cal = cls(shrinkage_prior_n0=data.get("shrinkage_prior_n0", 12.0))
         cal.global_calibrator.temperature = data.get("global_temperature", 1.0)
         cal.global_calibrator.fitted = True

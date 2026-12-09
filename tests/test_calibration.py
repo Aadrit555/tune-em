@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+
 from anydecision.calibration.conformal import ConformalPredictor
 from anydecision.calibration.isotonic import IsotonicCalibration
 from anydecision.calibration.metrics import (
@@ -18,12 +19,14 @@ from anydecision.calibration.vector import VectorScaling
 
 def test_temperature_scaling_fit_and_calibrate():
     # Overconfident synthetic predictions
-    probs = np.array([
-        [0.95, 0.05],
-        [0.90, 0.10],
-        [0.20, 0.80],
-        [0.30, 0.70],
-    ])
+    probs = np.array(
+        [
+            [0.95, 0.05],
+            [0.90, 0.10],
+            [0.20, 0.80],
+            [0.30, 0.70],
+        ]
+    )
     labels = np.array([0, 1, 1, 0])
 
     ts = TemperatureScaling()
@@ -37,12 +40,14 @@ def test_temperature_scaling_fit_and_calibrate():
 
 
 def test_vector_scaling():
-    probs = np.array([
-        [0.8, 0.2],
-        [0.7, 0.3],
-        [0.1, 0.9],
-        [0.3, 0.7],
-    ])
+    probs = np.array(
+        [
+            [0.8, 0.2],
+            [0.7, 0.3],
+            [0.1, 0.9],
+            [0.3, 0.7],
+        ]
+    )
     labels = np.array([0, 0, 1, 1])
     vs = VectorScaling()
     vs.fit(probs, labels)
@@ -53,12 +58,14 @@ def test_vector_scaling():
 
 
 def test_isotonic_calibration():
-    probs = np.array([
-        [0.9, 0.1],
-        [0.8, 0.2],
-        [0.2, 0.8],
-        [0.3, 0.7],
-    ])
+    probs = np.array(
+        [
+            [0.9, 0.1],
+            [0.8, 0.2],
+            [0.2, 0.8],
+            [0.3, 0.7],
+        ]
+    )
     labels = np.array([0, 0, 1, 1])
     iso = IsotonicCalibration()
     iso.fit(probs, labels)
@@ -68,12 +75,14 @@ def test_isotonic_calibration():
 
 
 def test_platt_scaling():
-    probs = np.array([
-        [0.8, 0.2],
-        [0.7, 0.3],
-        [0.1, 0.9],
-        [0.3, 0.7],
-    ])
+    probs = np.array(
+        [
+            [0.8, 0.2],
+            [0.7, 0.3],
+            [0.1, 0.9],
+            [0.3, 0.7],
+        ]
+    )
     labels = np.array([0, 0, 1, 1])
     platt = PlattScaling()
     platt.fit(probs, labels)
@@ -83,12 +92,14 @@ def test_platt_scaling():
 
 
 def test_conformal_prediction_set():
-    probs = np.array([
-        [0.85, 0.15],
-        [0.75, 0.25],
-        [0.90, 0.10],
-        [0.10, 0.90],
-    ])
+    probs = np.array(
+        [
+            [0.85, 0.15],
+            [0.75, 0.25],
+            [0.90, 0.10],
+            [0.10, 0.90],
+        ]
+    )
     labels = np.array([0, 0, 0, 1])
     cp = ConformalPredictor(alpha=0.10)
     cp.fit(probs, labels)
@@ -101,12 +112,14 @@ def test_conformal_prediction_set():
 
 
 def test_calibration_metrics_and_report():
-    probs = np.array([
-        [0.9, 0.1],
-        [0.8, 0.2],
-        [0.4, 0.6],
-        [0.2, 0.8],
-    ])
+    probs = np.array(
+        [
+            [0.9, 0.1],
+            [0.8, 0.2],
+            [0.4, 0.6],
+            [0.2, 0.8],
+        ]
+    )
     labels = np.array([0, 0, 1, 1])
     preds = np.argmax(probs, axis=-1)
     confs = np.max(probs, axis=-1)
@@ -129,6 +142,7 @@ def test_calibration_metrics_and_report():
 
 def test_calibrate_rejects_unknown_label_and_schema():
     from anydecision.core.engine import DecisionEngine
+
     engine = DecisionEngine(model="mock")
 
     # 1. Unknown label not in candidate options
@@ -146,5 +160,3 @@ def test_calibrate_rejects_unknown_label_and_schema():
     ]
     with pytest.raises(ValueError, match="Inconsistent candidate options"):
         engine.calibrate(inconsistent_dataset, method="temperature")
-
-

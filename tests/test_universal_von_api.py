@@ -5,8 +5,9 @@ for any prompt and arbitrary candidate choices a user provides across diverse do
 """
 
 import pytest
+
 import anydecision
-from anydecision import Decision, DecisionEngine, Question
+from anydecision import Decision, DecisionEngine
 from anydecision.games.doom import DoomEnemy, DoomScenarioEnvironment, DoomTacticalAgent
 
 
@@ -50,7 +51,12 @@ def test_engine_choose_arbitrary_domains():
 
     # Domain 3: Autonomous Robotics
     robot_prompt = "LIDAR sensor detects an obstacle 0.5 meters ahead at velocity 4 m/s."
-    robot_choices = ["Emergency Brake", "Accelerate Forward", "Turn Left 45 Degrees", "Turn Right 45 Degrees"]
+    robot_choices = [
+        "Emergency Brake",
+        "Accelerate Forward",
+        "Turn Left 45 Degrees",
+        "Turn Right 45 Degrees",
+    ]
     res3 = engine.choose(robot_prompt, robot_choices)
     assert res3.answer in robot_choices
 
@@ -93,8 +99,22 @@ def test_custom_doom_encounter_simulation():
     custom_state = env.create_custom_encounter(
         level_name="E1M2: Nuclear Plant - Decontamination Vault",
         enemies=[
-            DoomEnemy(name="Vanguard Imp", hp=45, max_hp=45, damage_per_attack=10, distance_meters=3.5, threat_level="MEDIUM"),
-            DoomEnemy(name="Flanking Imp", hp=45, max_hp=45, damage_per_attack=10, distance_meters=8.0, threat_level="MEDIUM"),
+            DoomEnemy(
+                name="Vanguard Imp",
+                hp=45,
+                max_hp=45,
+                damage_per_attack=10,
+                distance_meters=3.5,
+                threat_level="MEDIUM",
+            ),
+            DoomEnemy(
+                name="Flanking Imp",
+                hp=45,
+                max_hp=45,
+                damage_per_attack=10,
+                distance_meters=8.0,
+                threat_level="MEDIUM",
+            ),
         ],
         weapon="Super Shotgun",
         health=90,
@@ -114,4 +134,3 @@ def test_custom_doom_encounter_simulation():
         # Super Shotgun deals > 100 damage, so Vanguard Imp (45 HP) should be obliterated!
         assert outcome.enemy_killed is True
         assert len(next_state.enemies) == 1
-

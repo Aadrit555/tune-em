@@ -1,13 +1,16 @@
 """Run comprehensive calibration, bias, and readout benchmarks across L0, L1, and L2."""
 
-from pathlib import Path
 import json
+from pathlib import Path
+
+import numpy as np
+
 from anydecision import DecisionEngine, DecisionLevel
+from anydecision.calibration.report import CalibrationReport
 from anydecision.evaluation.benchmark import BenchmarkRunner
 from anydecision.evaluation.datasets import create_customer_escalation_benchmark
 from anydecision.evaluation.visualizer import ResearchVisualizer
-from anydecision.calibration.report import CalibrationReport
-import numpy as np
+
 
 def main():
     print("=" * 65)
@@ -57,8 +60,16 @@ def main():
 
     # 6. Generate Publication Figures
     calib_report = CalibrationReport.evaluate(
-        probabilities=np.array([[d["yes"], d["no"]] for d in [engine.decide(s.question, level=DecisionLevel.L2).probabilities for s in test_eval]]),
-        labels=np.array([1 if s.ground_truth == "no" else 0 for s in test_eval])
+        probabilities=np.array(
+            [
+                [d["yes"], d["no"]]
+                for d in [
+                    engine.decide(s.question, level=DecisionLevel.L2).probabilities
+                    for s in test_eval
+                ]
+            ]
+        ),
+        labels=np.array([1 if s.ground_truth == "no" else 0 for s in test_eval]),
     )
     rel_path = output_dir / "reliability_diagram.png"
     ResearchVisualizer.plot_reliability_diagram(calib_report, save_path=rel_path)
@@ -69,6 +80,6 @@ def main():
     print(f"[Generated Risk vs Coverage figure: {risk_path}]")
     print("=" * 65)
 
+
 if __name__ == "__main__":
     main()
-

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from anydecision.calibration.active import (
     ActiveCalibrationBenchmark,
     ActiveCalibrationReport,
@@ -16,13 +14,11 @@ from anydecision.calibration.drift import (
     DistributionShiftEvaluator,
     DistributionShiftReport,
     DistributionShiftType,
-    DriftAlert,
 )
 from anydecision.core.engine import DecisionEngine
 from anydecision.core.question import Question
 from anydecision.evaluation.datasets import (
     create_customer_escalation_benchmark,
-    create_topic_categorization_benchmark,
 )
 
 

@@ -13,7 +13,9 @@ the logit-lens approximation (exact only at the final layer).
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
@@ -21,24 +23,25 @@ from anydecision.scoring.normalization import compute_entropy
 
 if TYPE_CHECKING:
     from anydecision.backends.base import BaseBackend
-    from anydecision.core.question import Question
 
 
 class LayerCheckpoint(BaseModel):
     """Snapshot of model beliefs and representation at a specific layer checkpoint."""
+
     layer_idx: int
     top_answer: str
     confidence: float
-    probabilities: Dict[str, float]
+    probabilities: dict[str, float]
     entropy: float
-    cosine_similarity_to_next: Optional[float] = None
-    hidden_norm: Optional[float] = None
+    cosine_similarity_to_next: float | None = None
+    hidden_norm: float | None = None
 
 
 class LayerTrajectoryResult(BaseModel):
     """Derived trajectory dynamics across language model layer depth."""
+
     question_id: str
-    trajectory: List[LayerCheckpoint]
+    trajectory: list[LayerCheckpoint]
     decision_emergence_layer: int = Field(
         description="First layer where the final answer permanently emerged with required confidence."
     )
@@ -54,7 +57,7 @@ class LayerTrajectoryResult(BaseModel):
     layer_disagreement_entropy: float = Field(
         description="Shannon entropy over the distribution of answers chosen across all layers."
     )
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     def summary(self) -> str:
         lines = [
@@ -63,21 +66,27 @@ class LayerTrajectoryResult(BaseModel):
             "-" * 65,
         ]
         for cp in self.trajectory:
-            cos_str = f"{cp.cosine_similarity_to_next:.4f}" if cp.cosine_similarity_to_next is not None else "---"
+            cos_str = (
+                f"{cp.cosine_similarity_to_next:.4f}"
+                if cp.cosine_similarity_to_next is not None
+                else "---"
+            )
             mark = " <-- Emergence" if cp.layer_idx == self.decision_emergence_layer else ""
             lines.append(
-                f"L{cp.layer_idx:<6} | {cp.top_answer:<14} | {cp.confidence*100:>9.2f}% | "
+                f"L{cp.layer_idx:<6} | {cp.top_answer:<14} | {cp.confidence * 100:>9.2f}% | "
                 f"{cp.entropy:>8.4f} | {cos_str:>11}{mark}"
             )
-        lines.extend([
-            "-" * 65,
-            f"Decision Emergence Layer:    Layer {self.decision_emergence_layer}",
-            f"Prediction Stability:        {self.prediction_stability * 100:.1f}%",
-            f"Confidence Growth Rate:      {self.confidence_growth_rate:+.4f} / layer",
-            f"Representation Convergence:  {self.representation_convergence:.4f}",
-            f"Layer Disagreement Entropy:  {self.layer_disagreement_entropy:.4f}",
-            "=================================================================",
-        ])
+        lines.extend(
+            [
+                "-" * 65,
+                f"Decision Emergence Layer:    Layer {self.decision_emergence_layer}",
+                f"Prediction Stability:        {self.prediction_stability * 100:.1f}%",
+                f"Confidence Growth Rate:      {self.confidence_growth_rate:+.4f} / layer",
+                f"Representation Convergence:  {self.representation_convergence:.4f}",
+                f"Layer Disagreement Entropy:  {self.layer_disagreement_entropy:.4f}",
+                "=================================================================",
+            ]
+        )
         return "\n".join(lines)
 
 
@@ -91,9 +100,9 @@ class LayerTrajectoryAnalyzer:
         self,
         backend: BaseBackend,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         question_id: str = "q_trajectory",
-        layers: Optional[Sequence[int]] = None,
+        layers: Sequence[int] | None = None,
     ) -> LayerTrajectoryResult:
         """Analyze trajectory of probability and hidden state emergence across layers."""
         meta = backend.get_metadata()
@@ -101,7 +110,11 @@ class LayerTrajectoryAnalyzer:
 
         if layers is None:
             # Checkpoints across depth
-            checkpoints = [l for l in [4, 8, 12, 16, 20, 24, 28, total_layers] if l <= total_layers]
+            checkpoints = [
+                layer_idx
+                for layer_idx in [4, 8, 12, 16, 20, 24, 28, total_layers]
+                if layer_idx <= total_layers
+            ]
             if not checkpoints:
                 checkpoints = [total_layers]
         else:
@@ -110,11 +123,11 @@ class LayerTrajectoryAnalyzer:
         layer_logprobs = backend.get_layer_logprobs(prompt, candidate_strings, layers=checkpoints)
         hidden_states = backend.get_layer_hidden_states(prompt, layers=checkpoints)
 
-        checkpoints_data: List[LayerCheckpoint] = []
+        checkpoints_data: list[LayerCheckpoint] = []
         keys = list(candidate_strings.keys())
 
-        for idx, l in enumerate(checkpoints):
-            lps = layer_logprobs.get(l, {})
+        for idx, layer_idx in enumerate(checkpoints):
+            lps = layer_logprobs.get(layer_idx, {})
             if not lps:
                 continue
 
@@ -123,7 +136,7 @@ class LayerTrajectoryAnalyzer:
             # Subtract max for numeric stability
             probs_arr = np.exp(lp_arr - np.max(lp_arr))
             probs_arr /= np.sum(probs_arr)
-            prob_dict = {k: float(p) for k, p in zip(keys, probs_arr)}
+            prob_dict = {k: float(p) for k, p in zip(keys, probs_arr, strict=False)}
 
             sorted_c = sorted(prob_dict.items(), key=lambda x: x[1], reverse=True)
             top_ans, top_conf = sorted_c[0]
@@ -131,19 +144,23 @@ class LayerTrajectoryAnalyzer:
 
             # Cosine similarity to next layer representation if available
             cos_sim = None
-            if l in hidden_states and (idx + 1 < len(checkpoints)):
+            if layer_idx in hidden_states and (idx + 1 < len(checkpoints)):
                 next_l = checkpoints[idx + 1]
                 if next_l in hidden_states:
-                    v1 = hidden_states[l]
+                    v1 = hidden_states[layer_idx]
                     v2 = hidden_states[next_l]
                     denom = (np.linalg.norm(v1) * np.linalg.norm(v2)) + 1e-9
                     cos_sim = float(np.dot(v1, v2) / denom)
 
-            h_norm = float(np.linalg.norm(hidden_states[l])) if l in hidden_states else None
+            h_norm = (
+                float(np.linalg.norm(hidden_states[layer_idx]))
+                if layer_idx in hidden_states
+                else None
+            )
 
             checkpoints_data.append(
                 LayerCheckpoint(
-                    layer_idx=l,
+                    layer_idx=layer_idx,
                     top_answer=top_ans,
                     confidence=top_conf,
                     probabilities=prob_dict,
@@ -187,8 +204,8 @@ class LayerTrajectoryAnalyzer:
 
         # Compute stability: fraction of post-emergence layers agreeing with final answer
         post_emergence = [cp for cp in checkpoints_data if cp.layer_idx >= emergence_layer]
-        stability = (
-            sum(1 for cp in post_emergence if cp.top_answer == final_answer) / max(1, len(post_emergence))
+        stability = sum(1 for cp in post_emergence if cp.top_answer == final_answer) / max(
+            1, len(post_emergence)
         )
 
         # Compute confidence growth rate via linear regression slope
@@ -202,11 +219,15 @@ class LayerTrajectoryAnalyzer:
             growth_rate = 0.0
 
         # Representation convergence: average cosine similarity across consecutive layers
-        cos_sims = [cp.cosine_similarity_to_next for cp in checkpoints_data if cp.cosine_similarity_to_next is not None]
+        cos_sims = [
+            cp.cosine_similarity_to_next
+            for cp in checkpoints_data
+            if cp.cosine_similarity_to_next is not None
+        ]
         mean_convergence = float(np.mean(cos_sims)) if cos_sims else 1.0
 
         # Layer disagreement entropy across all layers' top predictions
-        counts: Dict[str, int] = {}
+        counts: dict[str, int] = {}
         for cp in checkpoints_data:
             counts[cp.top_answer] = counts.get(cp.top_answer, 0) + 1
         total_cps = len(checkpoints_data)

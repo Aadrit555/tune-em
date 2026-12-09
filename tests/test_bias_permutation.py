@@ -1,12 +1,11 @@
 """Unit tests for option permutation and bias invariance."""
 
-import pytest
 from anydecision.bias.aggregation import aggregate_distributions
 from anydecision.bias.permutation import (
     compute_permutation_invariance_metrics,
     generate_permutations,
 )
-from anydecision.bias.templates import DEFAULT_TEMPLATES, PromptTemplate
+from anydecision.bias.templates import DEFAULT_TEMPLATES
 from anydecision.core.question import Question
 
 
@@ -29,7 +28,6 @@ def test_generate_permutations_large_scale():
     for p in perms:
         assert len(p) == 20
         assert set(p) == set(items)
-
 
 
 def test_permutation_invariance_metrics():
@@ -60,4 +58,3 @@ def test_prompt_template_rendering():
     assert "Choose color" in rendered
     assert "red" in rendered
     assert "blue" in rendered
-

@@ -3,23 +3,25 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 from pydantic import BaseModel
 
 
 class ModelMetadata(BaseModel):
     """Observable architecture and deployment metadata for the underlying model."""
+
     model_name: str
     model_revision: str = "main"
     tokenizer_revision: str = "main"
-    hidden_size: Optional[int] = None
-    num_layers: Optional[int] = None
-    vocab_size: Optional[int] = None
+    hidden_size: int | None = None
+    num_layers: int | None = None
+    vocab_size: int | None = None
     dtype: str = "float32"
     device: str = "cpu"
     backend_name: str = "base"
-    quantization: Optional[str] = None
+    quantization: str | None = None
     context_window: int = 4096
 
     def fingerprint(self) -> str:
@@ -32,6 +34,7 @@ class ModelMetadata(BaseModel):
 
 class PrefixCacheStats(BaseModel):
     """Statistics for prefix and KV reuse."""
+
     cache_hits: int = 0
     cache_misses: int = 0
     tokens_reused: int = 0
@@ -52,8 +55,8 @@ class BaseBackend(ABC):
 
     def __init__(self) -> None:
         self.cache_stats = PrefixCacheStats()
-        self._prefix_cache: Dict[str, Any] = {}
-        self._last_raw_vocab_lps: Dict[str, float] = {}
+        self._prefix_cache: dict[str, Any] = {}
+        self._last_raw_vocab_lps: dict[str, float] = {}
 
     @abstractmethod
     def get_metadata(self) -> ModelMetadata:
@@ -64,8 +67,8 @@ class BaseBackend(ABC):
     def next_token_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, float]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, float]:
         """Query direct next-token log-probabilities for candidate single-token strings.
 
         Args:
@@ -81,9 +84,9 @@ class BaseBackend(ABC):
     def sequence_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """Query multi-token sequence log-probabilities for arbitrary-length candidate answers.
 
         Args:
@@ -99,7 +102,7 @@ class BaseBackend(ABC):
     def requires_sequence_scoring(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
     ) -> bool:
         """Determine whether any candidate string spans multiple tokens in the context of the prompt."""
         return False
@@ -117,8 +120,8 @@ class BaseBackend(ABC):
     def next_token_logprobs_detailed(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, Any]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, Any]:
         """Query next-token logprobs and return both raw vocabulary logprobs and candidate-conditional logprobs."""
         logprobs = self.next_token_logprobs(prompt, candidate_strings)
         return {
@@ -128,46 +131,48 @@ class BaseBackend(ABC):
 
     def batch_next_token_logprobs(
         self,
-        prompts: List[str],
-        candidate_strings_list: List[Dict[str, str]],
-    ) -> List[Dict[str, float]]:
+        prompts: list[str],
+        candidate_strings_list: list[dict[str, str]],
+    ) -> list[dict[str, float]]:
         """Vectorized / batched next-token logprob queries."""
         # Default fallback if backend does not optimize batching natively
         return [
             self.next_token_logprobs(p, c)
-            for p, c in zip(prompts, candidate_strings_list)
+            for p, c in zip(prompts, candidate_strings_list, strict=False)
         ]
 
     def batch_sequence_logprobs(
         self,
-        prompts: List[str],
-        candidate_strings_list: List[Dict[str, str]],
+        prompts: list[str],
+        candidate_strings_list: list[dict[str, str]],
         scoring_method: str = "length_normalized",
-    ) -> List[Dict[str, float]]:
+    ) -> list[dict[str, float]]:
         """Vectorized / batched multi-token sequence queries."""
         return [
             self.sequence_logprobs(p, c, scoring_method=scoring_method)
-            for p, c in zip(prompts, candidate_strings_list)
+            for p, c in zip(prompts, candidate_strings_list, strict=False)
         ]
 
     async def async_next_token_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, float]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, float]:
         """Async variant for web servers and concurrent agent workflows."""
         import asyncio
+
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(None, self.next_token_logprobs, prompt, candidate_strings)
 
     async def async_sequence_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         """Async variant for multi-token sequences."""
         import asyncio
+
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(
             None, self.sequence_logprobs, prompt, candidate_strings, scoring_method
@@ -176,20 +181,19 @@ class BaseBackend(ABC):
     def get_layer_hidden_states(
         self,
         prompt: str,
-        layers: Optional[List[int]] = None,
-    ) -> Dict[int, np.ndarray]:
+        layers: list[int] | None = None,
+    ) -> dict[int, np.ndarray]:
         """Extract hidden representation vectors across specified model layers for the final prompt token."""
         return {}
 
     def get_layer_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-        layers: Optional[List[int]] = None,
-    ) -> Dict[int, Dict[str, float]]:
+        candidate_strings: dict[str, str],
+        layers: list[int] | None = None,
+    ) -> dict[int, dict[str, float]]:
         """Extract candidate log-probabilities across specified transformer layers."""
         # Default fallback to final layer next_token_logprobs
         meta = self.get_metadata()
         last_layer = meta.num_layers or 32
         return {last_layer: self.next_token_logprobs(prompt, candidate_strings)}
-

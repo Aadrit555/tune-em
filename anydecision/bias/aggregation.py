@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Sequence
+from collections.abc import Sequence
+
 import numpy as np
+
 from anydecision.scoring.normalization import softmax
 
 
 def aggregate_distributions(
-    distributions: Sequence[Dict[str, float]],
+    distributions: Sequence[dict[str, float]],
     method: str = "prob_mean",
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Aggregate a sequence of probability distributions over the same keys.
 
     Args:
@@ -65,5 +67,4 @@ def aggregate_distributions(
     if total > 0:
         agg = agg / total
 
-    return {k: float(v) for k, v in zip(keys, agg)}
-
+    return {k: float(v) for k, v in zip(keys, agg, strict=False)}

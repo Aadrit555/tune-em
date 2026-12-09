@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 
 from anydecision.adaptation.buffer import ObservationBuffer
@@ -24,9 +24,7 @@ class OnlineAdapter:
         self.adaptation_method = adaptation_method
         self.buffer = ObservationBuffer(max_capacity=buffer_capacity)
         self.calibrator = (
-            TemperatureScaling()
-            if adaptation_method == "temperature"
-            else VectorScaling()
+            TemperatureScaling() if adaptation_method == "temperature" else VectorScaling()
         )
         self.updates_count = 0
         self.is_active = True
@@ -34,10 +32,10 @@ class OnlineAdapter:
     def observe(
         self,
         question_id: str,
-        probabilities: Dict[str, float],
+        probabilities: dict[str, float],
         prediction: str,
         label: str,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> bool:
         """Record labeled feedback and trigger incremental refit if threshold reached."""
         if not self.is_active:
@@ -86,7 +84,7 @@ class OnlineAdapter:
 
         self.calibrator.fit(prob_matrix, np.array(labels, dtype=np.int64), option_keys=keys)
 
-    def calibrate(self, probabilities: Dict[str, float]) -> Dict[str, float]:
+    def calibrate(self, probabilities: dict[str, float]) -> dict[str, float]:
         """Calibrate a probability dictionary using the online adapted head."""
         if not self.calibrator.fitted:
             return probabilities
@@ -96,13 +94,11 @@ class OnlineAdapter:
         """Reset online adaptation buffer and revert calibrator."""
         self.buffer.clear()
         self.calibrator = (
-            TemperatureScaling()
-            if self.adaptation_method == "temperature"
-            else VectorScaling()
+            TemperatureScaling() if self.adaptation_method == "temperature" else VectorScaling()
         )
         self.updates_count = 0
 
-    def state_dict(self) -> Dict[str, Any]:
+    def state_dict(self) -> dict[str, Any]:
         """Export serialized adaptation state."""
         return {
             "adaptation_method": self.adaptation_method,
@@ -113,7 +109,7 @@ class OnlineAdapter:
             "calibrator": self.calibrator.to_dict(),
         }
 
-    def load_state_dict(self, state: Dict[str, Any]) -> None:
+    def load_state_dict(self, state: dict[str, Any]) -> None:
         """Restore online adaptation state."""
         self.adaptation_method = state.get("adaptation_method", "temperature")
         self.refit_interval = state.get("refit_interval", 10)
@@ -126,14 +122,15 @@ class OnlineAdapter:
 
 
 def create_calibration_splits(
-    dataset: List[Dict[str, Any]],
+    dataset: list[dict[str, Any]],
     train_ratio: float = 0.6,
     val_ratio: float = 0.2,
     test_ratio: float = 0.2,
     seed: int = 42,
-) -> Dict[str, List[Dict[str, Any]]]:
+) -> dict[str, list[dict[str, Any]]]:
     """Reproducibly split dataset into disjoint partitions: train/calibration, validation, test."""
     import random
+
     rng = random.Random(seed)
     shuffled = dataset.copy()
     rng.shuffle(shuffled)
@@ -144,7 +141,6 @@ def create_calibration_splits(
 
     return {
         "train_calibration": shuffled[:n_train],
-        "validation": shuffled[n_train:n_train + n_val],
-        "test": shuffled[n_train + n_val:],
+        "validation": shuffled[n_train : n_train + n_val],
+        "test": shuffled[n_train + n_val :],
     }
-

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 from scipy.optimize import minimize
 
@@ -16,7 +17,9 @@ class VectorScaling(BaseCalibrator):
     z'_k = W_k * z_k + b_k
     """
 
-    def __init__(self, weights: Optional[List[float]] = None, biases: Optional[List[float]] = None) -> None:
+    def __init__(
+        self, weights: list[float] | None = None, biases: list[float] | None = None
+    ) -> None:
         self.weights = np.array(weights, dtype=np.float64) if weights is not None else None
         self.biases = np.array(biases, dtype=np.float64) if biases is not None else None
         self.num_classes = len(weights) if weights is not None else 0
@@ -26,7 +29,7 @@ class VectorScaling(BaseCalibrator):
         self,
         probabilities: np.ndarray,
         labels: np.ndarray,
-        option_keys: Optional[List[str]] = None,
+        option_keys: list[str] | None = None,
     ) -> VectorScaling:
         probs = np.asarray(probabilities, dtype=np.float64)
         lbls = np.asarray(labels, dtype=np.int64)
@@ -48,7 +51,7 @@ class VectorScaling(BaseCalibrator):
             log_p = scaled - log_sum_exp
             nll = -np.mean(log_p[np.arange(n), lbls])
             # L2 regularization on weights and bias to avoid overfitting
-            reg = 0.01 * (np.sum((w - 1.0) ** 2) + np.sum(b ** 2))
+            reg = 0.01 * (np.sum((w - 1.0) ** 2) + np.sum(b**2))
             return float(nll + reg)
 
         bounds = [(0.01, 10.0)] * k + [(-5.0, 5.0)] * k
@@ -72,7 +75,7 @@ class VectorScaling(BaseCalibrator):
         scaled = logits * self.weights + self.biases
         return softmax(scaled)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "vector_scaling",
             "weights": self.weights.tolist() if self.weights is not None else [],
@@ -82,8 +85,7 @@ class VectorScaling(BaseCalibrator):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> VectorScaling:
+    def from_dict(cls, data: dict[str, Any]) -> VectorScaling:
         inst = cls(weights=data.get("weights"), biases=data.get("biases"))
         inst.fitted = data.get("fitted", True)
         return inst
-

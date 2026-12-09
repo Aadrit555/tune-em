@@ -10,12 +10,12 @@ typed questions. Extracts individual model distributions and derives:
 
 from __future__ import annotations
 
-import math
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
 from pydantic import BaseModel, Field
 
-from anydecision.core.decision import Decision
 from anydecision.scoring.normalization import compute_entropy
 
 if TYPE_CHECKING:
@@ -25,9 +25,10 @@ if TYPE_CHECKING:
 
 class MultiModelDecisionResult(BaseModel):
     """Ensemble decision bundle with inter-model divergence uncertainty quantification."""
+
     question_id: str
     consensus_answer: str
-    consensus_probabilities: Dict[str, float]
+    consensus_probabilities: dict[str, float]
     consensus_confidence: float
     model_disagreement: float = Field(
         description="Mean Jensen-Shannon Divergence [0, 1] across model probability distributions."
@@ -38,10 +39,10 @@ class MultiModelDecisionResult(BaseModel):
     unanimous: bool = Field(
         description="True if 100% of participating models agree on the top choice."
     )
-    model_decisions: Dict[str, str] = Field(
+    model_decisions: dict[str, str] = Field(
         description="Map of model_name -> top predicted answer."
     )
-    model_contributions: Dict[str, Dict[str, float]] = Field(
+    model_contributions: dict[str, dict[str, float]] = Field(
         description="Full probability distributions per participating model."
     )
     inter_model_entropy: float = Field(
@@ -51,7 +52,7 @@ class MultiModelDecisionResult(BaseModel):
     def summary(self) -> str:
         lines = [
             f"=== Multi-Model Ensemble Consensus (Question: {self.question_id}) ===",
-            f"Consensus Decision:      '{self.consensus_answer}' (confidence: {self.consensus_confidence*100:.2f}%)",
+            f"Consensus Decision:      '{self.consensus_answer}' (confidence: {self.consensus_confidence * 100:.2f}%)",
             f"Unanimous Agreement:     {self.unanimous}",
             f"Model Disagreement (JSD):{self.model_disagreement:.4f}",
             f"Max TV Distance:         {self.tv_disagreement:.4f}",
@@ -63,7 +64,7 @@ class MultiModelDecisionResult(BaseModel):
         for m_name, dist in sorted(self.model_contributions.items()):
             top_choice = self.model_decisions.get(m_name, "unknown")
             top_conf = dist.get(top_choice, 0.0)
-            lines.append(f"{m_name:<24} | {top_choice:<14} | {top_conf*100:>12.2f}%")
+            lines.append(f"{m_name:<24} | {top_choice:<14} | {top_conf * 100:>12.2f}%")
         lines.append("==========================================================")
         return "\n".join(lines)
 
@@ -74,7 +75,7 @@ class MultiModelEnsemble:
     def __init__(
         self,
         engines: Sequence[DecisionEngine],
-        model_weights: Optional[Dict[str, float]] = None,
+        model_weights: dict[str, float] | None = None,
     ) -> None:
         if not engines:
             raise ValueError("MultiModelEnsemble requires at least one DecisionEngine instance.")
@@ -92,8 +93,8 @@ class MultiModelEnsemble:
         k_to_idx = {k: i for i, k in enumerate(keys)}
         num_models = len(self.engines)
 
-        prob_distributions: Dict[str, Dict[str, float]] = {}
-        model_predictions: Dict[str, str] = {}
+        prob_distributions: dict[str, dict[str, float]] = {}
+        model_predictions: dict[str, str] = {}
         prob_matrix = np.zeros((num_models, len(keys)), dtype=np.float64)
 
         for m_idx, eng in enumerate(self.engines):
@@ -116,14 +117,14 @@ class MultiModelEnsemble:
         prob_matrix = prob_matrix / row_sums
 
         # Compute Consensus Mixture (Linear Opinion Pool with weights)
-        raw_weights = np.array([
-            self.model_weights.get(eng.metadata.model_name, 1.0)
-            for eng in self.engines
-        ], dtype=np.float64)
+        raw_weights = np.array(
+            [self.model_weights.get(eng.metadata.model_name, 1.0) for eng in self.engines],
+            dtype=np.float64,
+        )
         weights = raw_weights / np.sum(raw_weights)
 
         consensus_vec = np.sum(prob_matrix * weights[:, None], axis=0)
-        consensus_probs = {k: float(p) for k, p in zip(keys, consensus_vec)}
+        consensus_probs = {k: float(p) for k, p in zip(keys, consensus_vec, strict=False)}
         sorted_consensus = sorted(consensus_probs.items(), key=lambda x: x[1], reverse=True)
         top_ans, top_conf = sorted_consensus[0]
 
@@ -134,10 +135,7 @@ class MultiModelEnsemble:
         # Compute Jensen-Shannon Divergence (JSD)
         # JSD(P_1, ..., P_M) = H(sum w_m P_m) - sum w_m H(P_m)
         h_consensus = compute_entropy(list(consensus_vec))
-        sum_h_models = sum(
-            w * compute_entropy(list(prob_matrix[i]))
-            for i, w in enumerate(weights)
-        )
+        sum_h_models = sum(w * compute_entropy(list(prob_matrix[i])) for i, w in enumerate(weights))
         jsd = max(0.0, float(h_consensus - sum_h_models))
 
         # Compute Max Pairwise Total Variation Distance

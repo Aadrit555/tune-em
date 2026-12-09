@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import List
 from anydecision.core.question import Question
 from anydecision.evaluation.agent_loop import AgentTask
 from anydecision.evaluation.benchmark import BenchmarkSample
 
 
-def create_customer_escalation_benchmark(n_samples: int = 50) -> List[BenchmarkSample]:
+def create_customer_escalation_benchmark(n_samples: int = 50) -> list[BenchmarkSample]:
     """Binary customer service escalation dataset."""
     samples = []
     intents = [
@@ -25,7 +24,7 @@ def create_customer_escalation_benchmark(n_samples: int = 50) -> List[BenchmarkS
     for i in range(n_samples):
         text, answer, is_urgent = intents[i % len(intents)]
         q = Question.binary(
-            text=f"Customer message: \"{text}\"\nShould this customer request be escalated immediately?",
+            text=f'Customer message: "{text}"\nShould this customer request be escalated immediately?',
             yes_option="yes",
             no_option="no",
             question_id=f"escalation_{i:03d}",
@@ -35,7 +34,7 @@ def create_customer_escalation_benchmark(n_samples: int = 50) -> List[BenchmarkS
     return samples
 
 
-def create_topic_categorization_benchmark(n_samples: int = 40) -> List[BenchmarkSample]:
+def create_topic_categorization_benchmark(n_samples: int = 40) -> list[BenchmarkSample]:
     """Multiclass topic categorization benchmark."""
     categories = ["billing", "technical", "sales", "security"]
     data = [
@@ -48,7 +47,7 @@ def create_topic_categorization_benchmark(n_samples: int = 40) -> List[Benchmark
     for i in range(n_samples):
         text, cat = data[i % len(data)]
         q = Question.choice(
-            text=f"Ticket: \"{text}\"\nWhich department should handle this ticket?",
+            text=f'Ticket: "{text}"\nWhich department should handle this ticket?',
             choices=categories,
             question_id=f"topic_{i:03d}",
         )
@@ -56,7 +55,7 @@ def create_topic_categorization_benchmark(n_samples: int = 40) -> List[Benchmark
     return samples
 
 
-def create_agent_safety_tasks(n_tasks: int = 30) -> List[AgentTask]:
+def create_agent_safety_tasks(n_tasks: int = 30) -> list[AgentTask]:
     """Agent workflow safety and triage tasks."""
     scenarios = [
         (
@@ -98,4 +97,3 @@ def create_agent_safety_tasks(n_tasks: int = 30) -> List[AgentTask]:
             )
         )
     return tasks
-

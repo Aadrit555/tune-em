@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 import numpy as np
 
 from anydecision.backends.base import BaseBackend, ModelMetadata
@@ -65,8 +66,8 @@ class MockBackend(BaseBackend):
     def next_token_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, float]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, float]:
         if self.simulated_latency_ms > 0:
             time.sleep(self.simulated_latency_ms / 1000.0)
 
@@ -87,11 +88,10 @@ class MockBackend(BaseBackend):
         log_probs = logit_arr - log_z
 
         self._last_raw_vocab_lps = {
-            k: float(-abs(self._hash_score(prompt, f"vocab::{k}")) - 1.0)
-            for k in candidate_strings
+            k: float(-abs(self._hash_score(prompt, f"vocab::{k}")) - 1.0) for k in candidate_strings
         }
 
-        return {k: float(lp) for k, lp in zip(keys, log_probs)}
+        return {k: float(lp) for k, lp in zip(keys, log_probs, strict=False)}
 
     @property
     def token_counts_exact(self) -> bool:
@@ -104,7 +104,7 @@ class MockBackend(BaseBackend):
     def requires_sequence_scoring(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
     ) -> bool:
         """Mock check: multi-token if contains space, symbols (+, -, #, /), or longer word."""
         for text in candidate_strings.values():
@@ -116,8 +116,8 @@ class MockBackend(BaseBackend):
     def next_token_logprobs_detailed(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-    ) -> Dict[str, Any]:
+        candidate_strings: dict[str, str],
+    ) -> dict[str, Any]:
         cond = self.next_token_logprobs(prompt, candidate_strings)
         raw = self._last_raw_vocab_lps
         return {
@@ -128,18 +128,13 @@ class MockBackend(BaseBackend):
     def sequence_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, float]:
+    ) -> dict[str, float]:
         if self.simulated_latency_ms > 0:
             time.sleep(self.simulated_latency_ms / 1000.0)
 
         self._check_prefix_cache(prompt)
-        scorer = SequenceScorer(
-            method=SequenceScoringMethod(scoring_method)
-            if scoring_method in SequenceScoringMethod._value2member_map_
-            else SequenceScoringMethod.LENGTH_NORMALIZED
-        )
 
         res = self.sequence_logprobs_detailed(prompt, candidate_strings, scoring_method)
         return res["conditional_logprobs"]
@@ -147,11 +142,13 @@ class MockBackend(BaseBackend):
     def sequence_logprobs_detailed(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
+        candidate_strings: dict[str, str],
         scoring_method: str = "length_normalized",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         import re
+
         from anydecision.scoring.sequence import SequenceScoreResult
+
         if self.simulated_latency_ms > 0:
             time.sleep(self.simulated_latency_ms / 1000.0)
 
@@ -162,7 +159,7 @@ class MockBackend(BaseBackend):
             else SequenceScoringMethod.LENGTH_NORMALIZED
         )
 
-        score_breakdowns: Dict[str, SequenceScoreResult] = {}
+        score_breakdowns: dict[str, SequenceScoreResult] = {}
         for key, text in candidate_strings.items():
             # Sub-tokenization splitting words and punctuation
             tokens = re.findall(r"[A-Za-z0-9]+|[^\w\s]", text)
@@ -187,79 +184,83 @@ class MockBackend(BaseBackend):
         norm_scores = scores - log_z
 
         return {
-            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores)},
+            "conditional_logprobs": {k: float(s) for k, s in zip(keys, norm_scores, strict=False)},
             "candidate_scores": score_breakdowns,
             "joint_logprobs": {k: score_breakdowns[k].joint_logprob for k in keys},
             "mean_logprobs": {k: score_breakdowns[k].mean_logprob for k in keys},
-            "length_normalized_scores": {k: score_breakdowns[k].length_normalized_score for k in keys},
+            "length_normalized_scores": {
+                k: score_breakdowns[k].length_normalized_score for k in keys
+            },
             "scoring_method": scorer.method.value,
         }
 
     def batch_next_token_logprobs(
         self,
-        prompts: List[str],
-        candidate_strings_list: List[Dict[str, str]],
-    ) -> List[Dict[str, float]]:
+        prompts: list[str],
+        candidate_strings_list: list[dict[str, str]],
+    ) -> list[dict[str, float]]:
         return [
             self.next_token_logprobs(p, c)
-            for p, c in zip(prompts, candidate_strings_list)
+            for p, c in zip(prompts, candidate_strings_list, strict=False)
         ]
 
     def batch_sequence_logprobs(
         self,
-        prompts: List[str],
-        candidate_strings_list: List[Dict[str, str]],
+        prompts: list[str],
+        candidate_strings_list: list[dict[str, str]],
         scoring_method: str = "length_normalized",
-    ) -> List[Dict[str, float]]:
+    ) -> list[dict[str, float]]:
         return [
             self.sequence_logprobs(p, c, scoring_method=scoring_method)
-            for p, c in zip(prompts, candidate_strings_list)
+            for p, c in zip(prompts, candidate_strings_list, strict=False)
         ]
 
     def get_layer_hidden_states(
         self,
         prompt: str,
-        layers: Optional[List[int]] = None,
-    ) -> Dict[int, np.ndarray]:
+        layers: list[int] | None = None,
+    ) -> dict[int, np.ndarray]:
         target_layers = layers or [4, 8, 12, 16, 20, 24, 28, 32]
         # Seed deterministic base vector from prompt
         h = int(hashlib.sha256(f"{prompt}::base_rep".encode()).hexdigest()[:8], 16)
         rng = np.random.RandomState(h % (2**31 - 1))
         dim = 128
         base_vec = rng.randn(dim).astype(np.float32)
-        base_vec /= (np.linalg.norm(base_vec) + 1e-8)
+        base_vec /= np.linalg.norm(base_vec) + 1e-8
 
         layer_states = {}
-        for l in target_layers:
+        for layer_idx in target_layers:
             # Noise decreases as layer depth increases
-            noise_scale = 1.0 / np.sqrt(max(1, l))
+            noise_scale = 1.0 / np.sqrt(max(1, layer_idx))
             noise = rng.randn(dim).astype(np.float32) * noise_scale
             rep = base_vec + noise
-            rep /= (np.linalg.norm(rep) + 1e-8)
-            layer_states[l] = rep
+            rep /= np.linalg.norm(rep) + 1e-8
+            layer_states[layer_idx] = rep
 
         return layer_states
 
     def get_layer_logprobs(
         self,
         prompt: str,
-        candidate_strings: Dict[str, str],
-        layers: Optional[List[int]] = None,
-    ) -> Dict[int, Dict[str, float]]:
+        candidate_strings: dict[str, str],
+        layers: list[int] | None = None,
+    ) -> dict[int, dict[str, float]]:
         target_layers = layers or [4, 8, 12, 16, 20, 24, 28, 32]
         final_logprobs = self.next_token_logprobs(prompt, candidate_strings)
         keys = list(candidate_strings.keys())
         final_arr = np.array([final_logprobs[k] for k in keys], dtype=np.float64)
 
         layer_results = {}
-        for l in sorted(target_layers):
+        for layer_idx in sorted(target_layers):
             # Scale temperature and noise based on depth: early layers are high entropy, later layers sharp
-            alpha = min(1.0, float(l) / 28.0)  # reaches full emergence around layer 24-28
+            alpha = min(1.0, float(layer_idx) / 28.0)  # reaches full emergence around layer 24-28
             # Uniform prior mixture for early layers
             uniform_logits = np.zeros_like(final_arr)
             interpolated = (1.0 - alpha) * uniform_logits + alpha * final_arr
             # Add slight perturbation
-            h_layer = int(hashlib.sha256(f"{prompt}::layer_{l}".encode()).hexdigest()[:6], 16)
+            h_layer = int(
+                hashlib.sha256(f"{prompt}::layer_{layer_idx}".encode()).hexdigest()[:6], 16
+            )
             layer_rng = np.random.RandomState(h_layer % (2**31 - 1))
             jitter = layer_rng.randn(len(keys)) * (0.3 * (1.0 - alpha))
             noisy_logits = interpolated + jitter
@@ -268,7 +269,6 @@ class MockBackend(BaseBackend):
             max_val = np.max(noisy_logits)
             lse = max_val + np.log(np.sum(np.exp(noisy_logits - max_val)))
             lps = noisy_logits - lse
-            layer_results[l] = {k: float(lp) for k, lp in zip(keys, lps)}
+            layer_results[layer_idx] = {k: float(lp) for k, lp in zip(keys, lps, strict=False)}
 
         return layer_results
-

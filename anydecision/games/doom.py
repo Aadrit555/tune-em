@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import random
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
+
 import numpy as np
 from pydantic import BaseModel
 from rich.console import Console
@@ -56,10 +57,10 @@ ASCII_ENCOUNTERS = {
 
 DOOMGUY_HUD = {
     "healthy": "[ >:D ] GODLIKE (100%)",
-    "good":    "[ :D ] HEALTHY (75-99%)",
-    "hurt":    "[ :| ] HURT (40-74%)",
-    "blood":   "[ D: ] CRITICAL (1-39%)",
-    "dead":    "[ X_X ] SLAIN IN BATTLE",
+    "good": "[ :D ] HEALTHY (75-99%)",
+    "hurt": "[ :| ] HURT (40-74%)",
+    "blood": "[ D: ] CRITICAL (1-39%)",
+    "dead": "[ X_X ] SLAIN IN BATTLE",
 }
 
 
@@ -74,15 +75,16 @@ class DoomEnemy(BaseModel):
 
 class DoomGameState(BaseModel):
     """Snapshot of player condition and combat environment."""
+
     level_name: str
     turn: int
     health: int
     armor: int
     current_weapon: str
-    ammo: Dict[str, int]
-    enemies: List[DoomEnemy]
-    hazard: Optional[str] = None
-    pickup: Optional[str] = None
+    ammo: dict[str, int]
+    enemies: list[DoomEnemy]
+    hazard: str | None = None
+    pickup: str | None = None
     ascii_scene: str = ""
 
     def hud_status(self) -> str:
@@ -117,7 +119,16 @@ class DoomScenarioEnvironment:
         if difficulty == "boss":
             level = "E2M8: Tower of Babel"
             enemy_type = "Cyberdemon"
-            enemies = [DoomEnemy(name="Cyberdemon", hp=350, max_hp=350, damage_per_attack=45, distance_meters=18.0, threat_level="LETHAL")]
+            enemies = [
+                DoomEnemy(
+                    name="Cyberdemon",
+                    hp=350,
+                    max_hp=350,
+                    damage_per_attack=45,
+                    distance_meters=18.0,
+                    threat_level="LETHAL",
+                )
+            ]
             hazard = "Explosive Rocket Blast Radius"
             pickup = "Soul Sphere (+100 HP)" if self.rng.random() > 0.3 else None
             weapon = "BFG9000" if self.rng.random() > 0.4 else "Plasma Rifle"
@@ -126,8 +137,22 @@ class DoomScenarioEnvironment:
             level = "E1M8: Phobos Anomaly"
             enemy_type = "Baron of Hell"
             enemies = [
-                DoomEnemy(name="Baron of Hell #1", hp=160, max_hp=160, damage_per_attack=25, distance_meters=7.0, threat_level="HIGH"),
-                DoomEnemy(name="Baron of Hell #2", hp=160, max_hp=160, damage_per_attack=25, distance_meters=12.0, threat_level="HIGH"),
+                DoomEnemy(
+                    name="Baron of Hell #1",
+                    hp=160,
+                    max_hp=160,
+                    damage_per_attack=25,
+                    distance_meters=7.0,
+                    threat_level="HIGH",
+                ),
+                DoomEnemy(
+                    name="Baron of Hell #2",
+                    hp=160,
+                    max_hp=160,
+                    damage_per_attack=25,
+                    distance_meters=12.0,
+                    threat_level="HIGH",
+                ),
             ]
             hazard = "Acid Floor (-5 HP/sec)"
             pickup = "Medikit (+25 HP)"
@@ -138,13 +163,45 @@ class DoomScenarioEnvironment:
             enemy_type = self.rng.choice(["Imp Swarm", "Pinky Demon", "Cacodemon"])
             if enemy_type == "Imp Swarm":
                 enemies = [
-                    DoomEnemy(name="Imp #1", hp=50, max_hp=50, damage_per_attack=12, distance_meters=4.0, threat_level="MEDIUM"),
-                    DoomEnemy(name="Imp #2", hp=50, max_hp=50, damage_per_attack=12, distance_meters=7.0, threat_level="MEDIUM"),
+                    DoomEnemy(
+                        name="Imp #1",
+                        hp=50,
+                        max_hp=50,
+                        damage_per_attack=12,
+                        distance_meters=4.0,
+                        threat_level="MEDIUM",
+                    ),
+                    DoomEnemy(
+                        name="Imp #2",
+                        hp=50,
+                        max_hp=50,
+                        damage_per_attack=12,
+                        distance_meters=7.0,
+                        threat_level="MEDIUM",
+                    ),
                 ]
             elif enemy_type == "Pinky Demon":
-                enemies = [DoomEnemy(name="Pinky Demon", hp=100, max_hp=100, damage_per_attack=18, distance_meters=3.0, threat_level="MEDIUM")]
+                enemies = [
+                    DoomEnemy(
+                        name="Pinky Demon",
+                        hp=100,
+                        max_hp=100,
+                        damage_per_attack=18,
+                        distance_meters=3.0,
+                        threat_level="MEDIUM",
+                    )
+                ]
             else:
-                enemies = [DoomEnemy(name="Cacodemon", hp=130, max_hp=130, damage_per_attack=20, distance_meters=8.0, threat_level="HIGH")]
+                enemies = [
+                    DoomEnemy(
+                        name="Cacodemon",
+                        hp=130,
+                        max_hp=130,
+                        damage_per_attack=20,
+                        distance_meters=8.0,
+                        threat_level="HIGH",
+                    )
+                ]
 
             hazard = "Explosive Toxic Barrel" if self.rng.random() > 0.6 else None
             pickup = "Medikit (+25 HP)" if self.rng.random() > 0.4 else "Box of Shells (+20)"
@@ -169,12 +226,12 @@ class DoomScenarioEnvironment:
     def create_custom_encounter(
         self,
         level_name: str,
-        enemies: List[DoomEnemy],
+        enemies: list[DoomEnemy],
         weapon: str = "Super Shotgun",
         health: int = 100,
         armor: int = 50,
-        pickup: Optional[str] = None,
-        hazard: Optional[str] = None,
+        pickup: str | None = None,
+        hazard: str | None = None,
         ascii_scene: str = "",
     ) -> DoomGameState:
         """Create a custom user-defined DOOM encounter with arbitrary enemies and weaponry."""
@@ -192,7 +249,9 @@ class DoomScenarioEnvironment:
             ascii_scene=scene,
         )
 
-    def execute_action(self, state: DoomGameState, action: str) -> Tuple[DoomGameState, DoomActionOutcome]:
+    def execute_action(
+        self, state: DoomGameState, action: str
+    ) -> tuple[DoomGameState, DoomActionOutcome]:
         """Step simulation environment according to the AI's tactical action."""
         new_state = state.model_copy(deep=True)
         new_state.turn += 1
@@ -206,7 +265,9 @@ class DoomScenarioEnvironment:
         primary_target = new_state.enemies[0] if new_state.enemies else None
 
         # Check for attack or weapon fire
-        is_attack = any(w in act_lower for w in ["fire", "shoot", "blast", "attack", "burst", "chainsaw"])
+        is_attack = any(
+            w in act_lower for w in ["fire", "shoot", "blast", "attack", "burst", "chainsaw"]
+        )
         if is_attack and primary_target:
             # Determine weapon used
             if "bfg" in act_lower or new_state.current_weapon == "BFG9000":
@@ -262,7 +323,9 @@ class DoomScenarioEnvironment:
             damage_taken = 0
 
         elif any(w in act_lower for w in ["pickup", "medikit", "health", "grab", "sphere"]):
-            if new_state.pickup and ("Health" in new_state.pickup or "Medikit" in str(new_state.pickup)):
+            if new_state.pickup and (
+                "Health" in new_state.pickup or "Medikit" in str(new_state.pickup)
+            ):
                 heal_amt = 30
                 new_state.health = min(100, new_state.health + heal_amt)
                 summary_msg = f"HEALED: Snatched Medikit! Restored +{heal_amt} HP (Current: {new_state.health}%)."
@@ -305,13 +368,20 @@ class DoomTacticalAgent:
     def __init__(self, engine: DecisionEngine) -> None:
         self.engine = engine
 
-    def decide_combat_action(self, state: DoomGameState) -> Tuple[str, Any, float]:
+    def decide_combat_action(self, state: DoomGameState) -> tuple[str, Any, float]:
         """Convert game state into typed decision question and compute optimal action via Expected Utility."""
         target = state.enemies[0] if state.enemies else None
         target_name = target.name if target else "target"
         weapon = state.current_weapon
 
-        enemy_desc = ", ".join(f"{e.name} ({e.threat_level} threat, {e.distance_meters:.1f}m away)" for e in state.enemies) if state.enemies else "Area clear"
+        enemy_desc = (
+            ", ".join(
+                f"{e.name} ({e.threat_level} threat, {e.distance_meters:.1f}m away)"
+                for e in state.enemies
+            )
+            if state.enemies
+            else "Area clear"
+        )
         prompt_text = (
             f"DOOM COMBAT SITUATION [Turn {state.turn} | {state.level_name}]\n"
             f"Doomguy Status: {state.health}% HP | Armor: {state.armor}%\n"
@@ -333,8 +403,12 @@ class DoomTacticalAgent:
             choices.append(f"chainsaw charge to stagger {target_name}")
 
         # Construct Decision-Theoretic Expected Utility Matrix
-        scenarios = ["vulnerable_enemy_window", "incoming_hostile_projectile", "critical_health_hazard"]
-        utility_grid: Dict[str, Dict[str, float]] = {}
+        scenarios = [
+            "vulnerable_enemy_window",
+            "incoming_hostile_projectile",
+            "critical_health_hazard",
+        ]
+        utility_grid: dict[str, dict[str, float]] = {}
 
         for action in choices:
             utility_grid[action] = {}
@@ -354,7 +428,11 @@ class DoomTacticalAgent:
                 elif "cover" in action or "reposition" in action:
                     u = 30.0 if scenario == "incoming_hostile_projectile" else 5.0
                 elif "grab" in action or "pickup" in action:
-                    u = 58.0 if (state.health < 45 or scenario == "critical_health_hazard") else 14.0
+                    u = (
+                        58.0
+                        if (state.health < 45 or scenario == "critical_health_hazard")
+                        else 14.0
+                    )
                 else:
                     u = 10.0
                 utility_grid[action][scenario] = u
@@ -393,7 +471,7 @@ class DoomCombatBenchmarkRunner:
         max_turns_per_episode: int = 8,
         difficulty: str = "medium",
         render_console: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         env = DoomScenarioEnvironment()
         agent = DoomTacticalAgent(engine)
         console = Console() if render_console else None
@@ -403,12 +481,14 @@ class DoomCombatBenchmarkRunner:
         total_damage_dealt = 0
         total_decisions = 0
         latencies = []
-        action_counts: Dict[str, int] = {}
+        action_counts: dict[str, int] = {}
 
         for ep in range(1, num_episodes + 1):
             state = env.generate_encounter(difficulty=difficulty)
             if console:
-                console.print(f"\n[bold red]=== DOOM COMBAT EPISODE #{ep}: {state.level_name} ===[/bold red]")
+                console.print(
+                    f"\n[bold red]=== DOOM COMBAT EPISODE #{ep}: {state.level_name} ===[/bold red]"
+                )
                 console.print(f"[bold cyan]{state.ascii_scene}[/bold cyan]")
 
             for turn in range(1, max_turns_per_episode + 1):
@@ -441,12 +521,18 @@ class DoomCombatBenchmarkRunner:
                 episodes_survived += 1
                 if console:
                     if not state.enemies:
-                        console.print(f"[bold green]>> EPISODE #{ep} VICTORY: All hostiles eradicated! Doomguy survived with {state.health}% HP! <<[/bold green]")
+                        console.print(
+                            f"[bold green]>> EPISODE #{ep} VICTORY: All hostiles eradicated! Doomguy survived with {state.health}% HP! <<[/bold green]"
+                        )
                     else:
-                        console.print(f"[bold green]>> EPISODE #{ep} SURVIVED: Room contested. Doomguy survived with {state.health}% HP! <<[/bold green]")
+                        console.print(
+                            f"[bold green]>> EPISODE #{ep} SURVIVED: Room contested. Doomguy survived with {state.health}% HP! <<[/bold green]"
+                        )
             else:
                 if console:
-                    console.print(f"[bold red]>> EPISODE #{ep} FAILED: Doomguy was slain. <<[/bold red]")
+                    console.print(
+                        f"[bold red]>> EPISODE #{ep} FAILED: Doomguy was slain. <<[/bold red]"
+                    )
 
         survival_rate = episodes_survived / max(1, num_episodes)
         mean_lat = float(np.mean(latencies)) if latencies else 0.0

@@ -29,14 +29,16 @@ Implement the `BaseBackend` abstract interface:
 ```python
 from anydecision.backends.base import BaseBackend, ModelMetadata
 
+
 class CustomInferenceBackend(BaseBackend):
-    def get_metadata(self) -> ModelMetadata:
-        ...
+    def get_metadata(self) -> ModelMetadata: ...
 
-    def next_token_logprobs(self, prompt: str, candidate_strings: dict[str, str]) -> dict[str, float]:
-        ...
+    def next_token_logprobs(
+        self, prompt: str, candidate_strings: dict[str, str]
+    ) -> dict[str, float]: ...
 
-    def sequence_logprobs(self, prompt: str, candidate_strings: dict[str, str], scoring_method: str) -> dict[str, float]:
-        ...
+    def sequence_logprobs(
+        self, prompt: str, candidate_strings: dict[str, str], scoring_method: str
+    ) -> dict[str, float]: ...
 ```
 

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 from anydecision.core.types import DecisionTrace, Diagnostics
@@ -16,166 +17,151 @@ class Decision(BaseModel):
     probabilities, calibration state, uncertainty quantification, and selective
     prediction / abstention flags.
     """
-    answer: Optional[str] = Field(
-        default=None,
-        description="The winning option key, or None if the engine abstained."
+
+    answer: str | None = Field(
+        default=None, description="The winning option key, or None if the engine abstained."
     )
-    labels: Optional[List[str]] = Field(
+    labels: list[str] | None = Field(
         default=None,
-        description="Selected active labels for multi-label decisions where P(label_i = true | x) meets threshold."
+        description="Selected active labels for multi-label decisions where P(label_i = true | x) meets threshold.",
     )
-    probabilities: Dict[str, float] = Field(
+    probabilities: dict[str, float] = Field(
         default_factory=dict,
-        description="Normalized probability distribution over all valid candidate keys."
+        description="Normalized probability distribution over all valid candidate keys.",
     )
     confidence: float = Field(
         default=0.0,
-        description="Probability or calibrated score assigned to the top choice [0.0, 1.0]."
+        description="Probability or calibrated score assigned to the top choice [0.0, 1.0].",
     )
-    choice_probability: Optional[float] = Field(
+    choice_probability: float | None = Field(
         default=None,
-        description="Probability conditional on candidate set P(candidate | prompt, candidate set)."
+        description="Probability conditional on candidate set P(candidate | prompt, candidate set).",
     )
-    raw_vocab_logprob: Optional[float] = Field(
+    raw_vocab_logprob: float | None = Field(
         default=None,
-        description="Raw model log-probability in unconstrained vocabulary log P(token | prompt)."
+        description="Raw model log-probability in unconstrained vocabulary log P(token | prompt).",
     )
-    model_token_probability: Optional[float] = Field(
+    model_token_probability: float | None = Field(
         default=None,
-        description="Raw model probability in unconstrained vocabulary exp(raw_vocab_logprob)."
+        description="Raw model probability in unconstrained vocabulary exp(raw_vocab_logprob).",
     )
-    choice_margin: Optional[float] = Field(
+    choice_margin: float | None = Field(
         default=None,
-        description="Probability difference between top-1 and top-2 candidate choices P(top_1) - P(top_2)."
+        description="Probability difference between top-1 and top-2 candidate choices P(top_1) - P(top_2).",
     )
-    predictive_entropy: Optional[float] = Field(
-        default=None,
-        description="Shannon entropy of the candidate distribution in nats."
+    predictive_entropy: float | None = Field(
+        default=None, description="Shannon entropy of the candidate distribution in nats."
     )
-    calibrated_error_estimate: Optional[float] = Field(
+    calibrated_error_estimate: float | None = Field(
         default=None,
-        description="Calibrated expected posterior error rate or empirical risk estimate."
+        description="Calibrated expected posterior error rate or empirical risk estimate.",
     )
     uncertainty: float = Field(
         default=0.0,
-        description="Epistemic or aleatoric uncertainty measure (e.g. 1.0 - confidence or normalized entropy)."
+        description="Epistemic or aleatoric uncertainty measure (e.g. 1.0 - confidence or normalized entropy).",
     )
     level: str = Field(
         default="L0",
-        description="Decision pipeline level: L0 (raw), L1 (zero-label debiased), L2 (calibrated)."
+        description="Decision pipeline level: L0 (raw), L1 (zero-label debiased), L2 (calibrated).",
     )
     method: str = Field(
         default="raw",
-        description="Readout / aggregation method used (e.g. 'zero_label', 'temperature_scaling', 'conformal')."
+        description="Readout / aggregation method used (e.g. 'zero_label', 'temperature_scaling', 'conformal').",
     )
     calibrated: bool = Field(
-        default=False,
-        description="Whether a statistical calibration transform was applied."
+        default=False, description="Whether a statistical calibration transform was applied."
     )
     abstained: bool = Field(
         default=False,
-        description="True if the engine decided NOT to force a single prediction due to insufficient confidence or excessive risk."
+        description="True if the engine decided NOT to force a single prediction due to insufficient confidence or excessive risk.",
     )
-    reason: Optional[str] = Field(
+    reason: str | None = Field(
         default=None,
-        description="Reason code if abstained (e.g. 'insufficient_confidence', 'target_error_exceeded', 'entropy_too_high')."
+        description="Reason code if abstained (e.g. 'insufficient_confidence', 'target_error_exceeded', 'entropy_too_high').",
     )
     risk: float = Field(
         default=0.0,
-        description="Estimated risk or posterior error probability for taking this decision."
+        description="Estimated risk or posterior error probability for taking this decision.",
     )
-    prediction_set: Optional[List[str]] = Field(
+    prediction_set: list[str] | None = Field(
         default=None,
-        description="Calibrated candidate prediction set with coverage guarantees (e.g. from conformal prediction)."
+        description="Calibrated candidate prediction set with coverage guarantees (e.g. from conformal prediction).",
     )
-    risk_guarantee: Optional[float] = Field(
+    risk_guarantee: float | None = Field(
         default=None,
-        description="Formal certified finite-sample upper bound on expected risk under selective prediction."
+        description="Formal certified finite-sample upper bound on expected risk under selective prediction.",
     )
-    guarantee_type: Optional[str] = Field(
+    guarantee_type: str | None = Field(
         default=None,
-        description="'conformal_exact' (distribution-free finite sample bound) or 'empirical_approximate'."
+        description="'conformal_exact' (distribution-free finite sample bound) or 'empirical_approximate'.",
     )
-    selected: Optional[bool] = Field(
+    selected: bool | None = Field(
         default=None,
-        description="Conformal risk control selection flag: True if passed certified risk threshold."
+        description="Conformal risk control selection flag: True if passed certified risk threshold.",
     )
-    expected_value: Optional[float] = Field(
+    expected_value: float | None = Field(
         default=None,
-        description="Probability-weighted expected value for numeric score or ordinal questions."
+        description="Probability-weighted expected value for numeric score or ordinal questions.",
     )
     # Decision Theory & Action Economics
-    selected_action: Optional[str] = Field(
+    selected_action: str | None = Field(
         default=None,
-        description="Optimal operational action maximizing Expected Utility EU(a) = sum_y P(y|x) U(a, y)."
+        description="Optimal operational action maximizing Expected Utility EU(a) = sum_y P(y|x) U(a, y).",
     )
-    expected_utilities: Dict[str, float] = Field(
-        default_factory=dict,
-        description="Mapping of action -> Expected Utility EU(a)."
+    expected_utilities: dict[str, float] = Field(
+        default_factory=dict, description="Mapping of action -> Expected Utility EU(a)."
     )
-    optimal_action_utility: Optional[float] = Field(
-        default=None,
-        description="Maximum expected utility achieved by the selected action."
+    optimal_action_utility: float | None = Field(
+        default=None, description="Maximum expected utility achieved by the selected action."
     )
-    action_regret: Optional[float] = Field(
-        default=None,
-        description="Regret or utility gap between top-1 and second-best action."
+    action_regret: float | None = Field(
+        default=None, description="Regret or utility gap between top-1 and second-best action."
     )
     escalated: bool = Field(
-        default=False,
-        description="Whether decision policy triggered escalation to human review."
+        default=False, description="Whether decision policy triggered escalation to human review."
     )
-    escalation_reason: Optional[str] = Field(
-        default=None,
-        description="Diagnostic explanation if escalated to human review."
+    escalation_reason: str | None = Field(
+        default=None, description="Diagnostic explanation if escalated to human review."
     )
-    diagnostics: Optional[Diagnostics] = Field(
-        default=None,
-        description="In-depth observable decision diagnostics and system metrics."
+    diagnostics: Diagnostics | None = Field(
+        default=None, description="In-depth observable decision diagnostics and system metrics."
     )
     # Adaptive Compute Accounting
-    compute_path: List[str] = Field(
+    compute_path: list[str] = Field(
         default_factory=lambda: ["L0"],
-        description="Sequence of levels/readouts traversed during inference (e.g. ['L0'], ['L0', 'L1', 'L2'])."
+        description="Sequence of levels/readouts traversed during inference (e.g. ['L0'], ['L0', 'L1', 'L2']).",
     )
     backend_calls: int = Field(
         default=1,
-        description="Total number of backend model forward passes required for this decision."
+        description="Total number of backend model forward passes required for this decision.",
     )
-    layers_executed: Optional[int] = Field(
-        default=None,
-        description="Total or maximum layer depth executed."
+    layers_executed: int | None = Field(
+        default=None, description="Total or maximum layer depth executed."
     )
     tokens_processed: int = Field(
-        default=0,
-        description="Total number of input/candidate tokens processed."
+        default=0, description="Total number of input/candidate tokens processed."
     )
     tokens_estimated: bool = Field(
         default=True,
-        description="True when tokens_processed is estimated rather than measured with the model tokenizer."
+        description="True when tokens_processed is estimated rather than measured with the model tokenizer.",
     )
-    exit_reason: Optional[str] = Field(
+    exit_reason: str | None = Field(
         default=None,
-        description="Adaptive exit reason (e.g. l0_confident, l1_confident, budget_exhausted, latency_sla, l2_complete)."
+        description="Adaptive exit reason (e.g. l0_confident, l1_confident, budget_exhausted, latency_sla, l2_complete).",
     )
-    latency_ms: float = Field(
-        default=0.0,
-        description="Total execution latency in milliseconds."
-    )
-    decision_emergence_layer: Optional[int] = Field(
+    latency_ms: float = Field(default=0.0, description="Total execution latency in milliseconds.")
+    decision_emergence_layer: int | None = Field(
         default=None,
-        description="Earliest transformer layer where decision emerged with confidence."
+        description="Earliest transformer layer where decision emerged with confidence.",
     )
-    layer_trajectory: Optional[Dict[str, Any]] = Field(
-        default=None,
-        description="Layer-by-layer trajectory dynamics across transformer depth."
+    layer_trajectory: dict[str, Any] | None = Field(
+        default=None, description="Layer-by-layer trajectory dynamics across transformer depth."
     )
-    trace: Optional[DecisionTrace] = Field(
-        default=None,
-        description="Step-by-step execution trace when requested."
+    trace: DecisionTrace | None = Field(
+        default=None, description="Step-by-step execution trace when requested."
     )
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert decision to a dictionary representation."""
         return self.model_dump()
 
@@ -196,4 +182,3 @@ class Decision(BaseModel):
             f"Decision: '{self.answer}' (confidence: {self.confidence:.2%}, "
             f"uncertainty: {self.uncertainty:.3f}, level: {self.level}, method: {self.method})"
         )
-

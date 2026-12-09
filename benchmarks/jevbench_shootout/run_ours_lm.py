@@ -51,7 +51,7 @@ def main() -> None:
             items[d["id"]] = d
     wanted = json.load(open(args.splits, encoding="utf-8"))["splits"][args.split]
     if args.max_items is not None:
-        wanted = wanted[:args.max_items]
+        wanted = wanted[: args.max_items]
 
     records = []
     for _id in wanted:
@@ -79,28 +79,45 @@ def main() -> None:
         except Exception as e:
             pred, probs, exp_val, error = "__error__", {}, None, f"{type(e).__name__}: {e}"
         lat_ms = (time.perf_counter() - t0) * 1000.0
-        records.append({
-            "id": _id, "tier": item["_tier"], "qtype": qtype,
-            "expected": expected, "pred": pred, "probs": probs,
-            "expected_value": exp_val, "latency_ms": lat_ms, "error": error,
-        })
+        records.append(
+            {
+                "id": _id,
+                "tier": item["_tier"],
+                "qtype": qtype,
+                "expected": expected,
+                "pred": pred,
+                "probs": probs,
+                "expected_value": exp_val,
+                "latency_ms": lat_ms,
+                "error": error,
+            }
+        )
         print(f"{_id}: pred={pred} expected={expected} ({lat_ms:.0f} ms)")
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({
-        "experiment": "jevbench_shootout",
-        "entrant": "ours-lm",
-        "entrant_detail": {
-            "model": args.model, "model_revision": model_rev,
-            "backend": "transformers", "level": "L0",
-            "prompt_template": PROMPT_TEMPLATE,
-        },
-        "split": args.split, "seed": 0,
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "commit": git_commit(),
-        "records": records,
-    }, indent=2), encoding="utf-8")
+    out.write_text(
+        json.dumps(
+            {
+                "experiment": "jevbench_shootout",
+                "entrant": "ours-lm",
+                "entrant_detail": {
+                    "model": args.model,
+                    "model_revision": model_rev,
+                    "backend": "transformers",
+                    "level": "L0",
+                    "prompt_template": PROMPT_TEMPLATE,
+                },
+                "split": args.split,
+                "seed": 0,
+                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "commit": git_commit(),
+                "records": records,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     print(f"wrote {out} ({len(records)} records)")
 
 

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from anydecision._version import __version__
 from anydecision.adaptive.router import AdaptiveComputeConfig, AdaptiveComputeRouter
@@ -11,6 +12,7 @@ from anydecision.artifacts.saver import (
     save_calibration_artifact,
 )
 from anydecision.backends.base import BaseBackend, ModelMetadata
+from anydecision.backends.consistency import CrossBackendConsistencyChecker
 from anydecision.bias.templates import PromptTemplate
 from anydecision.calibration.active import (
     ActiveCalibrationBenchmark,
@@ -44,10 +46,12 @@ from anydecision.calibration.selective_conformal import (
 )
 from anydecision.calibration.temperature import TemperatureScaling
 from anydecision.calibration.vector import VectorScaling
+from anydecision.core.context import DecisionContext, InjectionResistantContext
 from anydecision.core.decision import Decision
 from anydecision.core.engine import DecisionEngine
 from anydecision.core.policies import AbstentionPolicy, DecisionPolicy
 from anydecision.core.question import Question
+from anydecision.core.semantic_option import SemanticOptionRegistry
 from anydecision.core.types import (
     AnswerType,
     DecisionLevel,
@@ -56,10 +60,6 @@ from anydecision.core.types import (
     OptionDefinition,
     ReadoutStrategy,
 )
-
-from anydecision.backends.consistency import CrossBackendConsistencyChecker
-from anydecision.core.context import DecisionContext, InjectionResistantContext
-from anydecision.core.semantic_option import SemanticOptionRegistry
 from anydecision.ensemble.model_disagreement import (
     MultiModelDecisionResult,
     MultiModelEnsemble,
@@ -207,5 +207,3 @@ def choose(
     if _GLOBAL_ENGINE is None or _GLOBAL_ENGINE.metadata.model_name != model:
         _GLOBAL_ENGINE = DecisionEngine(model=model)
     return _GLOBAL_ENGINE.choose(prompt, choices, level=level, **kwargs)
-
-

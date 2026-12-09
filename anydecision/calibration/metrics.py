@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from typing import Any
+
 import numpy as np
 
 
@@ -57,8 +58,8 @@ def compute_adaptive_ece(
     aece = 0.0
 
     for i in range(0, n, bin_size):
-        b_conf = sorted_conf[i:i + bin_size]
-        b_acc = sorted_acc[i:i + bin_size]
+        b_conf = sorted_conf[i : i + bin_size]
+        b_acc = sorted_acc[i : i + bin_size]
         b_n = len(b_conf)
         if b_n > 0:
             aece += (b_n / n) * np.abs(np.mean(b_acc) - np.mean(b_conf))
@@ -105,7 +106,7 @@ def compute_reliability_diagram_data(
     confidences: np.ndarray,
     accuracies: np.ndarray,
     num_bins: int = 10,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Generate detailed binning data for plotting reliability diagrams."""
     conf = np.asarray(confidences, dtype=np.float64)
     acc = np.asarray(accuracies, dtype=np.float64)
@@ -120,15 +121,17 @@ def compute_reliability_diagram_data(
         count = int(np.sum(mask))
         bin_acc = float(np.mean(acc[mask])) if count > 0 else 0.0
         bin_conf = float(np.mean(conf[mask])) if count > 0 else float((low + high) / 2)
-        diagram_bins.append({
-            "bin_index": i,
-            "range": [float(low), float(high)],
-            "count": count,
-            "weight": float(count / n) if n > 0 else 0.0,
-            "accuracy": bin_acc,
-            "confidence": bin_conf,
-            "gap": float(np.abs(bin_acc - bin_conf)),
-        })
+        diagram_bins.append(
+            {
+                "bin_index": i,
+                "range": [float(low), float(high)],
+                "count": count,
+                "weight": float(count / n) if n > 0 else 0.0,
+                "accuracy": bin_acc,
+                "confidence": bin_conf,
+                "gap": float(np.abs(bin_acc - bin_conf)),
+            }
+        )
 
     return diagram_bins
 
@@ -137,7 +140,7 @@ def compute_selective_prediction_curve(
     confidences: np.ndarray,
     accuracies: np.ndarray,
     num_thresholds: int = 20,
-) -> List[Dict[str, float]]:
+) -> list[dict[str, float]]:
     """Compute Risk-Coverage and Selective Accuracy curve across confidence thresholds.
 
     Coverage = (selected decisions / total)
@@ -164,13 +167,14 @@ def compute_selective_prediction_curve(
             selective_acc = 1.0
             risk = 0.0
 
-        curve.append({
-            "threshold": float(th),
-            "coverage": coverage,
-            "selective_accuracy": selective_acc,
-            "risk": risk,
-            "abstention_rate": 1.0 - coverage,
-        })
+        curve.append(
+            {
+                "threshold": float(th),
+                "coverage": coverage,
+                "selective_accuracy": selective_acc,
+                "risk": risk,
+                "abstention_rate": 1.0 - coverage,
+            }
+        )
 
     return curve
-
