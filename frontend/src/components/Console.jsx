@@ -177,6 +177,12 @@ export default function Console({ backend }) {
           </div>
         )}
 
+        {status === 'success' && res?.isMock && (
+          <div className="note sm m">
+            MOCK BACKEND OUTPUT — DETERMINISTIC TEST FIXTURE (not genuine model inference).
+          </div>
+        )}
+
         {res && (status === 'success' || status === 'sample') && (
           <>
             <div className="between">

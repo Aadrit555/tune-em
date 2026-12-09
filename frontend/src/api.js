@@ -48,7 +48,8 @@ export async function decide({ text, options, level, minConfidence }) {
     )
   }
 
-  return norm(body, options)
+  const isMockHeader = r.headers?.get?.('X-Backend-Mock') === 'true'
+  return norm(body, options, isMockHeader)
 }
 
 function dist(d, options) {
@@ -66,8 +67,10 @@ function dist(d, options) {
   return d.answer ? [{ label: d.answer, p: d.choice_probability ?? 0 }] : []
 }
 
-export const norm = (d, options) => ({
+export const norm = (d, options, isMockHeader = false) => ({
   isSample: false,
+  isMock: isMockHeader || d.execution_kind === 'mock',
+  executionKind: isMockHeader || d.execution_kind === 'mock' ? 'mock' : 'live',
   answer: d.answer,
   abstained: !!d.abstained,
   reason: d.reason,

@@ -31,4 +31,10 @@ test('norm surfaces L2 uncalibrated status and diagnostics metadata', () => {
   assert.equal(out.calibrationStatus, 'not_fitted')
   assert.equal(out.scoringMethod, 'sum')
   assert.deepEqual(out.approximatedCandidates, ['b'])
+  assert.equal(out.isMock, false)
+  assert.equal(out.executionKind, 'live')
+
+  const mockOut = norm({ answer: 'a', execution_kind: 'mock', probabilities: { a: 0.6, b: 0.4 } }, ['a', 'b'], true)
+  assert.equal(mockOut.isMock, true)
+  assert.equal(mockOut.executionKind, 'mock')
 })
