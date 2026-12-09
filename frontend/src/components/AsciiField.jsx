@@ -44,10 +44,14 @@ export default function AsciiField() {
       if (ms - last > 90 && !document.hidden) { last = ms; draw(ms) }
       raf = requestAnimationFrame(loop)
     }
+    const onResize = () => { size(); draw(performance.now()) }
     size(); draw(0)
     if (!reduce) raf = requestAnimationFrame(loop)
-    addEventListener('resize', () => { size(); draw(performance.now()) })
-    return () => cancelAnimationFrame(raf)
+    addEventListener('resize', onResize)
+    return () => {
+      cancelAnimationFrame(raf)
+      removeEventListener('resize', onResize)
+    }
   }, [])
   return <canvas ref={ref} className="ascii" aria-hidden="true" />
 }

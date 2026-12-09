@@ -13,7 +13,7 @@ body{margin:0;background:#000;color:#fff;font-family:Inter,system-ui,sans-serif}
 .col{display:flex;flex-direction:column;gap:16px}
 .between{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
 .grow{flex:1}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px;align-items:start}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;align-items:start}
 .card{border:1px solid var(--line);border-radius:16px;padding:24px;background:rgba(0,0,0,.82)}
 .card h3{margin:0;font:600 14px Inter,sans-serif}.card p{margin:0}
 .big{gap:24px}
@@ -60,4 +60,5 @@ input.m{font-size:13px}
 @keyframes fo{0%,30%{opacity:1}55%,90%{opacity:.25}100%{opacity:1}}
 @keyframes dc{0%,30%{stroke-dashoffset:300}60%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:300}}
 @keyframes pop{0%{opacity:0}10%,80%{opacity:1}100%{opacity:0}}
+@media (max-width:640px){.app{padding:16px;gap:20px}.card{padding:16px}.ans{font-size:24px}.bar-row{grid-template-columns:1fr;gap:6px}.bar-row .r{text-align:left}}
 @media (prefers-reduced-motion:reduce){.up,.st,.gr,.draw,.raw,.cal,.ok{animation:none;opacity:1;stroke-dashoffset:0}.track>i{transition:none}}

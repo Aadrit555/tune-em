@@ -85,9 +85,10 @@ export default function Dashboard({ backend, onReady, onOpenConsole }) {
   const [state, setState] = useState('idle')
   const [log, setLog] = useState([])
   const [err, setErr] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState('')
   const [clipSrc, setClipSrc] = useState('/demo-clip.mp4')
   const [clipMissing, setClipMissing] = useState(false)
+  const clipBlobRef = useRef(null)
   const term = useRef(null)
 
   const model = selected === 'custom' ? custom.trim() : selected
@@ -106,10 +107,19 @@ export default function Dashboard({ backend, onReady, onOpenConsole }) {
     )
   }
 
+  const isLocalDev = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)
+
   const runInTerminal = async () => {
     if (!valid) return
     setErr('')
     setLog([])
+    if (!isLocalDev) {
+      downloadPCScript()
+      setErr(
+        'Downloaded runner script to your Downloads folder. Inspect the file, then run it in a terminal with Python 3.10+ and Git installed to start http://127.0.0.1:8000.'
+      )
+      return
+    }
     try {
       const r = await fetch('/launcher/start', {
         method: 'POST',
@@ -120,22 +130,43 @@ export default function Dashboard({ backend, onReady, onOpenConsole }) {
       setRunning(true)
     } catch {
       downloadPCScript()
-      setErr('Downloaded PC runner script (run-tune-em) to your Downloads folder.')
+      setErr(
+        'Local dev launcher unavailable; downloaded runner script to your Downloads folder. Inspect it and run it in a terminal with Python 3.10+ and Git.'
+      )
     }
   }
 
-  const copyCmd = () => {
-    navigator.clipboard?.writeText(ghCommand)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  const copyCmd = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(ghCommand)
+      setCopied('copied')
+    } catch {
+      setCopied('copy failed')
+    }
+    setTimeout(() => setCopied(''), 1800)
   }
 
   const onClipFile = (e) => {
     const f = e.target.files?.[0]
     if (!f) return
+    if (clipBlobRef.current) {
+      URL.revokeObjectURL(clipBlobRef.current)
+    }
+    const nextUrl = URL.createObjectURL(f)
+    clipBlobRef.current = nextUrl
     setClipMissing(false)
-    setClipSrc(URL.createObjectURL(f))
+    setClipSrc(nextUrl)
   }
+
+  useEffect(() => {
+    return () => {
+      if (clipBlobRef.current) {
+        URL.revokeObjectURL(clipBlobRef.current)
+        clipBlobRef.current = null
+      }
+    }
+  }, [])
 
   useEffect(() => {
     if (!running) return
@@ -186,8 +217,9 @@ export default function Dashboard({ backend, onReady, onOpenConsole }) {
             </h1>
             <p className="mut sm" style={{ maxWidth: 760, lineHeight: 1.6 }}>
               Tune-EM (<code>anydecision</code>) evaluates discrete candidate choices directly in an LLM&apos;s
-              vocabulary and log-probability space — eliminating label-order bias (L1), calibrating posteriors (L2),
-              and certifying selective predictions with split-conformal risk bounds.
+              vocabulary and log-probability space — measuring and reducing option-order sensitivity (L1,
+              model/prompt dependent), calibrating posteriors when a fitted calibrator is loaded (L2), and
+              supporting selective abstention.
             </p>
           </div>
           {backend && (
@@ -289,7 +321,11 @@ export default function Dashboard({ backend, onReady, onOpenConsole }) {
               disabled={!valid || running}
               onClick={runInTerminal}
             >
-              {running ? `running (${state})...` : 'Download & Run on PC'}
+              {running
+                ? `running (${state})...`
+                : isLocalDev
+                  ? 'Start Local Dev Runner'
+                  : 'Download Local Runner'}
             </button>
             <button type="button" className="pill m" onClick={() => downloadPCScript('win')}>
               .bat
@@ -298,7 +334,7 @@ export default function Dashboard({ backend, onReady, onOpenConsole }) {
               .sh
             </button>
             <button type="button" className="pill m" onClick={copyCmd}>
-              {copied ? 'copied' : 'copy'}
+              {copied || 'copy'}
             </button>
           </div>
 
