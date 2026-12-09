@@ -12,6 +12,12 @@ license = { text = "Apache-2.0" }
 authors = [
     { name = "Aadrit", email = "aadrit.yks@gmail.com" }
 ]
+
+[project.urls]
+Homepage = "https://tune.aadrit.space"
+Repository = "https://github.com/Aadrit555/tune-em"
+Changelog = "https://github.com/Aadrit555/tune-em/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Aadrit555/tune-em/issues"
 keywords = [
     "llm", "decision-engine", "calibration", "uncertainty-quantification",
     "selective-prediction", "conformal-prediction", "logits", "probability",
