@@ -132,5 +132,3 @@ def test_artifact_signature_requires_external_trust_anchor(tmp_path: Path):
             trusted_public_key_hex=trusted_pub_hex,
             require_signature=True,
         )
-
-

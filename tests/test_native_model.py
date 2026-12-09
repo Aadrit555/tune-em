@@ -4,12 +4,13 @@ import time
 
 import numpy as np
 import pytest
-import torch
 
 from anydecision.models.decision_head import (
     FastOptionScorer,
     NonAutoregressiveDecisionHead,
 )
+
+torch = pytest.importorskip("torch")
 
 
 def test_non_autoregressive_decision_head_forward():
