@@ -50,4 +50,7 @@ _vizdoom.ini
 *.pem
 *.key
 
+# Vite temp files
+*.timestamp-*.mjs
+
 
