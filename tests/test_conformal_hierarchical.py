@@ -165,6 +165,8 @@ def test_active_calibration_budget_curve():
         assert 0.0 <= r.active_selective_risk <= 1.0
         # Honest wording: single-budget delta is not a cost saving.
         assert "NOT an annotation-cost saving" in r.summary()
+    # Held-out test size must remain constant across all budget points
+    assert len({r.test_size for r in reports}) == 1
 
 
 def test_active_calibration_no_cost_claim_without_curve():

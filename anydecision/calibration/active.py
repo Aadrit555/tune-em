@@ -201,32 +201,52 @@ class ActiveCalibrationBenchmark:
         budget: int = 25,
         dataset_name: str = "active_calibration_benchmark",
         criterion: ActiveSelectionCriterion = ActiveSelectionCriterion.HYBRID,
+        seed: int = 42,
+        test_fraction: float = 0.30,
     ) -> ActiveCalibrationReport:
         n = len(samples)
-        if budget >= n:
-            raise ValueError(f"Budget {budget} must be smaller than pool size {n}.")
+        if budget >= n or budget <= 0:
+            raise ValueError(f"Budget {budget} must be in [1, {n - 1}].")
+
+        # Validate ground truth labels up front
+        keys = samples[0].question.option_keys()
+        k_to_idx = {k: i for i, k in enumerate(keys)}
+        for s in samples:
+            if s.ground_truth not in k_to_idx:
+                raise ValueError(
+                    f"Sample ground truth {s.ground_truth!r} is not among option keys {keys!r}."
+                )
+
+        # 0. Permanently split held-out test partition BEFORE active or random selection
+        rng = np.random.RandomState(seed)
+        perm = rng.permutation(n)
+        n_test = max(1, min(n - budget, int(round(n * test_fraction))))
+        test_idx_set = set(int(i) for i in perm[:n_test])
+        pool_indices = [int(i) for i in perm[n_test:]]
+        test_samples = [samples[i] for i in perm[:n_test]]
 
         selector = ActiveCalibrator(criterion=criterion)
         eval_engine = engine_factory()
 
-        # 1. Active Selection
+        # 1. Active Selection exclusively from calibration pool
         scored_pairs = []
-        for s in samples:
+        for idx in pool_indices:
+            s = samples[idx]
             sc = selector.score_question(s.question, eval_engine)
-            scored_pairs.append((sc.information_score, s))
+            scored_pairs.append((sc.information_score, idx, s))
 
         scored_pairs.sort(key=lambda x: x[0], reverse=True)
-        active_selected = [s for _, s in scored_pairs[:budget]]
+        active_indices = {idx for _, idx, _ in scored_pairs[:budget]}
+        active_selected = [s for _, _, s in scored_pairs[:budget]]
         active_ids = [s.question.id for s in active_selected]
 
-        # 2. Random Selection Baseline (fixed seed for reproducibility)
-        rng = np.random.RandomState(42)
-        order = rng.permutation(len(samples))
-        random_selected = [samples[i] for i in order[:budget]]
+        # 2. Random Selection Baseline exclusively from calibration pool
+        pool_order = rng.permutation(len(pool_indices))
+        random_indices = {pool_indices[i] for i in pool_order[:budget]}
+        random_selected = [samples[pool_indices[i]] for i in pool_order[:budget]]
 
-        # Remaining test set (samples not in either active or random to test generalizability)
-        held_out_active = [s for s in samples if s.question.id not in active_ids]
-        test_samples = held_out_active if held_out_active else samples
+        if (test_idx_set & active_indices) or (test_idx_set & random_indices):
+            raise AssertionError("Data leakage detected: calibration selection overlaps test set.")
 
         # Train Active Calibrator
         active_engine = engine_factory()
