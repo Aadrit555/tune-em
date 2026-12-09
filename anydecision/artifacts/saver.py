@@ -72,6 +72,33 @@ def verify_payload_signature(
         return False
 
 
+def _canonical_payload(
+    *,
+    schema_version: int,
+    anydecision_version: str,
+    model: str,
+    model_revision: str,
+    tokenizer_revision: str,
+    question_schema: str,
+    backend: str,
+    head: str,
+    calibration: dict[str, Any],
+    training_data_hash: str,
+) -> dict[str, Any]:
+    return {
+        "schema_version": schema_version,
+        "anydecision_version": anydecision_version,
+        "model": model,
+        "model_revision": model_revision,
+        "tokenizer_revision": tokenizer_revision,
+        "question_schema": question_schema,
+        "backend": backend,
+        "head": head,
+        "calibration": calibration,
+        "training_data_hash": training_data_hash,
+    }
+
+
 def save_calibration_artifact(
     calibrator: BaseCalibrator,
     filepath: str | Path,
@@ -95,16 +122,29 @@ def save_calibration_artifact(
     head_type = cal_dict.get("type", "unknown")
 
     # Construct payload without integrity block to compute hash
-    payload = {
-        "model": model,
-        "model_revision": model_revision,
-        "tokenizer_revision": tokenizer_revision,
-        "question_schema": question_schema,
-        "backend": backend,
-        "head": head_type,
-        "calibration": cal_dict,
-        "training_data_hash": training_data_hash,
-    }
+    manifest = ArtifactManifest(
+        model=model,
+        model_revision=model_revision,
+        tokenizer_revision=tokenizer_revision,
+        question_schema=question_schema,
+        backend=backend,
+        head=head_type,
+        calibration=cal_dict,
+        training_data_hash=training_data_hash,
+        integrity=IntegrityBlock(sha256=""),
+    )
+    payload = _canonical_payload(
+        schema_version=manifest.schema_version,
+        anydecision_version=manifest.anydecision_version,
+        model=model,
+        model_revision=model_revision,
+        tokenizer_revision=tokenizer_revision,
+        question_schema=question_schema,
+        backend=backend,
+        head=head_type,
+        calibration=cal_dict,
+        training_data_hash=training_data_hash,
+    )
     sha256 = _compute_payload_hash(payload)
 
     signature: str | None = None
@@ -121,20 +161,10 @@ def save_calibration_artifact(
         signature = priv.sign(bytes.fromhex(sha256)).hex()
         public_key = priv.public_key().public_bytes_raw().hex()
 
-    manifest = ArtifactManifest(
-        model=model,
-        model_revision=model_revision,
-        tokenizer_revision=tokenizer_revision,
-        question_schema=question_schema,
-        backend=backend,
-        head=head_type,
-        calibration=cal_dict,
-        training_data_hash=training_data_hash,
-        integrity=IntegrityBlock(
-            sha256=sha256,
-            ed25519_signature=signature,
-            ed25519_public_key=public_key,
-        ),
+    manifest.integrity = IntegrityBlock(
+        sha256=sha256,
+        ed25519_signature=signature,
+        ed25519_public_key=public_key,
     )
 
     path = Path(filepath)
@@ -172,35 +202,42 @@ def load_calibration_artifact(
     # 1. Tamper-detection (SHA-256) check — NOT authenticity on its own.
     computed_sha: str | None = None
     if verify_integrity:
-        payload = {
-            "model": manifest.model,
-            "model_revision": manifest.model_revision,
-            "tokenizer_revision": manifest.tokenizer_revision,
-            "question_schema": manifest.question_schema,
-            "backend": manifest.backend,
-            "head": manifest.head,
-            "calibration": manifest.calibration,
-            "training_data_hash": manifest.training_data_hash,
-        }
+        payload = _canonical_payload(
+            schema_version=manifest.schema_version,
+            anydecision_version=manifest.anydecision_version,
+            model=manifest.model,
+            model_revision=manifest.model_revision,
+            tokenizer_revision=manifest.tokenizer_revision,
+            question_schema=manifest.question_schema,
+            backend=manifest.backend,
+            head=manifest.head,
+            calibration=manifest.calibration,
+            training_data_hash=manifest.training_data_hash,
+        )
         computed_sha = _compute_payload_hash(payload)
         if computed_sha != manifest.integrity.sha256:
             raise IntegrityError(
                 f"Artifact integrity compromised! Expected {manifest.integrity.sha256} but computed {computed_sha}"
             )
 
-    # 1b. Authenticity check: Ed25519 signature against a trusted public key.
-    if require_signature and not manifest.integrity.ed25519_signature:
-        raise IntegrityError("Artifact lacks an Ed25519 signature but one was required.")
-    if manifest.integrity.ed25519_signature:
-        key_hex = trusted_public_key_hex or manifest.integrity.ed25519_public_key
-        if require_signature or trusted_public_key_hex:
-            if not key_hex:
-                raise IntegrityError("No trusted public key available for signature verification.")
-            ok = verify_payload_signature(
-                manifest.integrity.sha256, manifest.integrity.ed25519_signature, key_hex
+    # 1b. Authenticity check: Ed25519 signature strictly against an external trust anchor.
+    if require_signature:
+        if not trusted_public_key_hex:
+            raise IntegrityError(
+                "require_signature=True requires an explicit trusted_public_key_hex trust anchor."
             )
-            if not ok:
-                raise IntegrityError("Artifact Ed25519 signature verification failed.")
+        if not manifest.integrity.ed25519_signature:
+            raise IntegrityError("Artifact lacks an Ed25519 signature but one was required.")
+    if trusted_public_key_hex:
+        if not manifest.integrity.ed25519_signature:
+            raise IntegrityError("Artifact lacks an Ed25519 signature.")
+        ok = verify_payload_signature(
+            manifest.integrity.sha256,
+            manifest.integrity.ed25519_signature,
+            trusted_public_key_hex,
+        )
+        if not ok:
+            raise IntegrityError("Artifact Ed25519 signature verification failed.")
 
     # 2. Model compatibility check
     if expected_model and manifest.model != expected_model:
