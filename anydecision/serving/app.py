@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 import time
@@ -111,6 +112,10 @@ def create_app(
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
         return response
 
     def _check_rate(request: Request) -> Optional[JSONResponse]:
@@ -264,7 +269,7 @@ def create_app(
                 request_id,
                 403,
             )
-        if x_api_key != resolved_admin_key:
+        if not hmac.compare_digest(x_api_key or "", resolved_admin_key):
             return _error_envelope("forbidden", "Invalid or missing admin API key.", request_id, 403)
         # Bound calibration payloads: dataset size + method allowlist.
         if len(req.dataset) == 0 or len(req.dataset) > 5000:

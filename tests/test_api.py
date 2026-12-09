@@ -115,3 +115,17 @@ def test_internal_errors_do_not_leak():
     assert "error" in res.json()
     assert "request_id" in res.json()["error"]
 
+
+def test_security_headers_and_no_admin_leak():
+    for path in ("/health", "/model", "/metrics"):
+        res = client.get(path)
+        assert res.status_code == 200
+        assert res.headers.get("X-Content-Type-Options") == "nosniff"
+        assert res.headers.get("X-Frame-Options") == "DENY"
+        assert res.headers.get("Referrer-Policy") == "no-referrer"
+        assert res.headers.get("Cache-Control") == "no-store"
+        text = res.text.lower()
+        assert "admin_key" not in text
+        assert "secret" not in text
+
+

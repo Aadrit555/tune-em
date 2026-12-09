@@ -44,4 +44,10 @@ scratch/
 *.ini
 _vizdoom.ini
 
+# Secrets & env files
+.env
+.env.*
+*.pem
+*.key
+
 

@@ -1,0 +1,7 @@
+{
+  "repoPath": "..",
+  "python": "python",
+  "port": 8000,
+  "modelEnv": "ANYDECISION_MODEL",
+  "defaultModel": "sshleifer/tiny-gpt2"
+}
