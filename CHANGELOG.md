@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-09
+
+### Added
+- **Live Web Dashboard**: Deployed to [tune.aadrit.space](https://tune.aadrit.space) via Cloudflare Workers static assets (`wrangler.jsonc`).
+- **One-Click Local PC Runner**: Downloadable `.bat` / `.sh` scripts and local Vite dev launcher with recommended models (`Qwen/Qwen2.5-0.5B-Instruct`, `sshleifer/tiny-gpt2`, `Qwen/Qwen2.5-7B-Instruct`) and `HF_HUB_DISABLE_XET=1` reliability fix.
+- **Demo Video**: Embedded testing clip (`/demo-clip.mp4`) and live `L0`/`L1`/`L2` decision console.
+
+### Security
+- Hardened FastAPI serving headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`) and timing-safe `hmac.compare_digest` admin key check on `/calibrate`.
+- Protected `/launcher/*` endpoints behind `x-tune-em: 1` header verification.
+
 ## [0.2.0] - 2026-09-25
 
 ### Added
