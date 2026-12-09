@@ -71,6 +71,10 @@ class Decision(BaseModel):
     calibrated: bool = Field(
         default=False, description="Whether a statistical calibration transform was applied."
     )
+    calibration_status: str = Field(
+        default="not_requested",
+        description="Explicit calibration status: 'applied', 'not_fitted', or 'not_requested'.",
+    )
     abstained: bool = Field(
         default=False,
         description="True if the engine decided NOT to force a single prediction due to insufficient confidence or excessive risk.",
@@ -93,7 +97,7 @@ class Decision(BaseModel):
     )
     guarantee_type: str | None = Field(
         default=None,
-        description="'conformal_exact' (distribution-free finite sample bound) or 'empirical_approximate'.",
+        description="Guarantee tier: 'formal_conformal', 'high_confidence_empirical', 'heuristic', or 'unavailable'.",
     )
     selected: bool | None = Field(
         default=None,

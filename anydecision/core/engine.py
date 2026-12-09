@@ -88,7 +88,7 @@ class DecisionEngine:
         templates: Sequence[str | PromptTemplate] | None = None,
         num_permutations: int | None = None,
         trace: bool | None = None,
-        scoring_method: str = "length_normalized",
+        scoring_method: str = "sum",
         actions: dict[str, float] | None = None,
         utility_matrix: UtilityMatrix | None = None,
         policy: DecisionPolicy | None = None,
@@ -283,6 +283,8 @@ class DecisionEngine:
 
         # Execute evaluation runs across templates and permutations
         run_distributions: list[dict[str, float]] = []
+        run_raw_vocab_lps: list[dict[str, float]] = []
+        approximated_candidates: set[str] = set()
         backend_calls = 0
 
         for _t_idx, tmpl in enumerate(template_objs):
@@ -295,13 +297,29 @@ class DecisionEngine:
                 backend_calls += 1
 
                 if is_multi_token or has_aliases:
-                    # Multi-token sequence scoring
-                    logprobs = self.backend.sequence_logprobs(
-                        prompt, candidate_strings, scoring_method=scoring_method
-                    )
+                    if hasattr(self.backend, "sequence_logprobs_detailed"):
+                        detailed = self.backend.sequence_logprobs_detailed(
+                            prompt, candidate_strings, scoring_method=scoring_method
+                        )
+                        logprobs = detailed["conditional_logprobs"]
+                        for k in detailed.get("approximated", []):
+                            approximated_candidates.add(k)
+                        if detailed.get("raw_vocab_logprobs"):
+                            run_raw_vocab_lps.append(detailed["raw_vocab_logprobs"])
+                    else:
+                        logprobs = self.backend.sequence_logprobs(
+                            prompt, candidate_strings, scoring_method=scoring_method
+                        )
                 else:
-                    # Single-token next-token logprobs
-                    logprobs = self.backend.next_token_logprobs(prompt, candidate_strings)
+                    if hasattr(self.backend, "next_token_logprobs_detailed"):
+                        detailed = self.backend.next_token_logprobs_detailed(
+                            prompt, candidate_strings
+                        )
+                        logprobs = detailed["conditional_logprobs"]
+                        if detailed.get("raw_vocab_logprobs"):
+                            run_raw_vocab_lps.append(detailed["raw_vocab_logprobs"])
+                    else:
+                        logprobs = self.backend.next_token_logprobs(prompt, candidate_strings)
 
                 probs = normalize_log_probabilities(logprobs)
                 if semantic_registry is not None:
@@ -337,7 +355,10 @@ class DecisionEngine:
         # Calibrated probabilities (L2)
         calibrated_probs: dict[str, float] | None = None
         is_calibrated = False
+        calibration_status = "not_requested"
         method_str = "raw" if target_level == DecisionLevel.L0 else "zero_label"
+        if is_multi_token and scoring_method in ("length_normalized", "mean"):
+            method_str = f"{method_str}:heuristic_{scoring_method}"
 
         if target_level == DecisionLevel.L2:
             if self.calibrator is not None:
@@ -348,15 +369,18 @@ class DecisionEngine:
                 else:
                     calibrated_probs = self.calibrator.calibrate_dict(raw_probs)
                 is_calibrated = True
+                calibration_status = "applied"
                 method_str = getattr(self.calibrator, "type", "calibrated")
             elif self.adapter.calibrator.fitted:
                 calibrated_probs = self.adapter.calibrate(raw_probs)
                 is_calibrated = True
+                calibration_status = "applied"
                 method_str = "online_calibrated"
             else:
-                # If L2 requested without fitted calibrator, fallback cleanly with notice
                 calibrated_probs = dict(raw_probs)
                 is_calibrated = False
+                calibration_status = "not_fitted"
+                method_str = "raw_uncalibrated"
 
         effective_probs = calibrated_probs if (is_calibrated and calibrated_probs) else raw_probs
 
@@ -461,6 +485,8 @@ class DecisionEngine:
                 "tokens_reused": self.backend.cache_stats.tokens_reused,
             },
             number_of_backend_calls=backend_calls,
+            scoring_method=scoring_method if is_multi_token else "next_token",
+            approximated_candidates=sorted(approximated_candidates),
             ood_score=ood_result.ood_score,
             ood_warning=ood_result.warning,
         )
@@ -520,9 +546,12 @@ class DecisionEngine:
         )
         pred_entropy = float(entropy_nats)
 
-        # Raw vocabulary logprob and model token probability if available
-        last_raw = getattr(self.backend, "_last_raw_vocab_lps", {})
-        raw_vocab_lp = last_raw.get(top_answer) if top_answer is not None else None
+        # Raw vocabulary logprob and model token probability from per-call result (concurrency-safe)
+        raw_vocab_lp: float | None = None
+        if top_answer is not None and run_raw_vocab_lps:
+            vals = [r[top_answer] for r in run_raw_vocab_lps if top_answer in r]
+            if vals:
+                raw_vocab_lp = float(np.mean(vals))
         raw_token_prob = float(np.exp(raw_vocab_lp)) if raw_vocab_lp is not None else None
 
         return Decision(
@@ -539,6 +568,7 @@ class DecisionEngine:
             level=target_level.value,
             method=method_str,
             calibrated=is_calibrated,
+            calibration_status=calibration_status,
             abstained=should_abstain,
             reason=abstain_reason,
             risk=posterior_risk,

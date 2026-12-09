@@ -84,6 +84,13 @@ class Diagnostics(BaseModel):
     )
     cache_usage: dict[str, Any] = Field(default_factory=dict, description="Prefix cache metrics.")
     number_of_backend_calls: int = Field(default=1, description="Total backend forward calls made.")
+    scoring_method: str | None = Field(
+        default=None, description="Token or sequence scoring method used."
+    )
+    approximated_candidates: list[str] = Field(
+        default_factory=list,
+        description="Candidate keys whose scores relied on top-k or fallback approximation.",
+    )
     compute_path: list[str] = Field(
         default_factory=lambda: ["L0"], description="Sequence of levels/readouts executed."
     )

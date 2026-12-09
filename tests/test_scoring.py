@@ -186,3 +186,46 @@ def test_shared_prefix_tokens_and_sequence_detection():
     # Check requires_sequence_scoring_for_candidates
     assert requires_sequence_scoring_for_candidates(tok, prompt, candidates) is True
     assert requires_sequence_scoring_for_candidates(tok, prompt, {"y": "yes", "n": "no"}) is False
+
+
+def test_engine_exact_joint_default_l2_status_and_approximations():
+    """Verify exact joint default, explicit heuristic label, L2 not_fitted status, and approximated flags."""
+    from anydecision.backends.mock import MockBackend
+    from anydecision.core.engine import DecisionEngine
+    from anydecision.core.question import Question
+
+    engine = DecisionEngine(model="mock")
+    q_multi = Question.choice("Pick one:", ["short", "a much longer candidate option"])
+
+    # Default multi-token scoring is exact joint ('sum'), not length_normalized
+    d_default = engine.decide(q_multi, level="L0")
+    assert d_default.diagnostics is not None
+    assert d_default.diagnostics.scoring_method == "sum"
+    assert "heuristic" not in d_default.method
+
+    # Heuristic mode is explicitly labeled
+    d_heur = engine.decide(q_multi, level="L0", scoring_method="length_normalized")
+    assert "heuristic_length_normalized" in d_heur.method
+    assert d_heur.diagnostics is not None
+    assert d_heur.diagnostics.scoring_method == "length_normalized"
+
+    # L2 without fitted calibrator is transparently reported
+    d_l2 = engine.decide(q_multi, level="L2")
+    assert d_l2.calibrated is False
+    assert d_l2.calibration_status == "not_fitted"
+    assert d_l2.method == "raw_uncalibrated"
+
+    # Approximated candidates from sequence_logprobs_detailed propagate to diagnostics
+    backend = MockBackend()
+    orig = backend.sequence_logprobs_detailed
+
+    def _approx_detailed(prompt, candidate_strings, scoring_method="sum"):
+        res = orig(prompt, candidate_strings, scoring_method=scoring_method)
+        res["approximated"] = ["short"]
+        return res
+
+    backend.sequence_logprobs_detailed = _approx_detailed  # type: ignore[method-assign]
+    eng_approx = DecisionEngine(model=backend)
+    d_approx = eng_approx.decide(q_multi, level="L0")
+    assert d_approx.diagnostics is not None
+    assert d_approx.diagnostics.approximated_candidates == ["short"]

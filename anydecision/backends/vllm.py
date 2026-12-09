@@ -33,6 +33,7 @@ class VLLMBackend(BaseBackend):
     ) -> None:
         super().__init__()
         self.model_name = model_name_or_path
+        self._token_counts_exact = True
         try:
             from vllm import LLM, SamplingParams
 
@@ -61,15 +62,17 @@ class VLLMBackend(BaseBackend):
 
     @property
     def token_counts_exact(self) -> bool:
-        return True
+        return self._token_counts_exact
 
     def count_tokens(self, text: str) -> int:
         """Exact token count using the vLLM-bundled tokenizer."""
         try:
             tokenizer = self.llm.get_tokenizer()
             ids = tokenizer.encode(text)
+            self._token_counts_exact = True
             return max(1, len(ids))
         except Exception:
+            self._token_counts_exact = False
             return max(1, len(text.split()))
 
     def requires_sequence_scoring(
@@ -129,11 +132,9 @@ class VLLMBackend(BaseBackend):
         """Sequence logprobs via prompt logprobs with detailed breakdown.
 
         Exact where the expected token appears in vLLM's returned top-k.
-        Where it does not, the token logprob is a BOUNDED approximation
-        (min over returned top-k, floored at -20.0): by definition the true
-        value is at most the top-k minimum, so this is conservative, never
-        exact. Affected candidates are listed in ``approximated`` — callers
-        must not present those scores as exact probabilities.
+        Where it does not, the token logprob is an uncertified fallback estimate
+        (min over returned top-k, floored at -20.0). Affected candidates are listed
+        in ``approximated`` — callers must not present those scores as exact probabilities.
         """
         scorer = SequenceScorer(
             method=SequenceScoringMethod(scoring_method)
