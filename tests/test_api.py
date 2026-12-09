@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from anydecision.core.engine import DecisionEngine
 from anydecision.serving.app import create_app
 
-client = TestClient(create_app(DecisionEngine(model="mock")))
+client = TestClient(create_app(DecisionEngine(model="mock"), allow_mock=True))
 
 
 def test_health():
@@ -89,7 +89,9 @@ def test_calibrate_requires_admin_key():
 
     from anydecision.serving.app import create_app
 
-    admin_app = TC(create_app(DecisionEngine(model="mock"), admin_api_key="secret"))
+    admin_app = TC(
+        create_app(DecisionEngine(model="mock"), admin_api_key="secret", allow_mock=True)
+    )
     payload = {"dataset": [], "method": "temperature"}
     # No key -> 403
     res = admin_app.post("/calibrate", json=payload)
@@ -154,7 +156,11 @@ def test_body_size_cap_returns_413_before_parsing():
     from anydecision.serving.app import ServiceLimits, create_app
 
     capped = TC(
-        create_app(DecisionEngine(model="mock"), limits=ServiceLimits(max_decide_body_bytes=128))
+        create_app(
+            DecisionEngine(model="mock"),
+            limits=ServiceLimits(max_decide_body_bytes=128),
+            allow_mock=True,
+        )
     )
     oversized = {
         "question": {
@@ -177,6 +183,7 @@ def test_per_client_rate_limit_isolation():
         create_app(
             DecisionEngine(model="mock"),
             limits=ServiceLimits(rate_limit_per_minute=2, trust_proxy=True),
+            allow_mock=True,
         )
     )
     payload = {
@@ -202,3 +209,54 @@ def test_per_client_rate_limit_isolation():
         limited.post("/decide", json=payload, headers={"X-Forwarded-For": "10.0.0.2"}).status_code
         == 200
     )
+
+
+def test_create_app_fails_closed_without_model():
+    """F-25: create_app() without an engine/model must report 503 not_ready, never mock."""
+    unconfigured = TestClient(create_app())
+    h = unconfigured.get("/health")
+    assert h.status_code == 503
+    assert h.json()["error"]["code"] == "model_not_ready"
+    m = unconfigured.get("/model")
+    assert m.status_code == 503
+    d = unconfigured.post(
+        "/decide",
+        json={
+            "question": {
+                "text": "ok?",
+                "options": [{"key": "a", "label": "a"}, {"key": "b", "label": "b"}],
+            }
+        },
+    )
+    assert d.status_code == 503
+    assert d.json()["error"]["code"] == "model_not_ready"
+
+
+def test_create_app_rejects_mock_without_opt_in():
+    """F-25: mock engine or ANYDECISION_MODEL=mock must be rejected when allow_mock=False."""
+    import pytest
+
+    with pytest.raises(ValueError, match="allow_mock"):
+        create_app(DecisionEngine(model="mock"))
+
+
+def test_mock_mode_exposes_execution_kind_and_header():
+    """F-25: explicit mock mode exposes execution_kind='mock' and X-Backend-Mock: true."""
+    m = client.get("/model")
+    assert m.status_code == 200
+    assert m.json()["is_mock"] is True
+    assert m.json()["execution_kind"] == "mock"
+
+    d = client.post(
+        "/decide",
+        json={
+            "question": {
+                "text": "ok?",
+                "options": [{"key": "a", "label": "a"}, {"key": "b", "label": "b"}],
+            },
+            "level": "L0",
+        },
+    )
+    assert d.status_code == 200
+    assert d.headers.get("X-Backend-Mock") == "true"
+    assert d.json()["execution_kind"] == "mock"

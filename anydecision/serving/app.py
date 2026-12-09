@@ -97,19 +97,40 @@ def create_app(
     engine: DecisionEngine | None = None,
     admin_api_key: str | None = None,
     limits: ServiceLimits | None = None,
+    allow_mock: bool = False,
 ) -> FastAPI:
     """FastAPI application factory.
 
     PUBLIC endpoints (no auth): /health, /model, /decide, /batch, /metrics.
     ADMIN endpoints (require X-API-Key == admin_api_key): /calibrate.
     If admin_api_key is None, /calibrate is disabled and returns 403.
+
+    Fail-closed by default: when no engine or ANYDECISION_MODEL is configured and
+    allow_mock is False, endpoints return 503 model_not_ready rather than
+    silently serving mock decisions.
     """
     cfg = limits or ServiceLimits()
     resolved_admin_key = (
         admin_api_key if admin_api_key is not None else os.environ.get("ANYDECISION_ADMIN_KEY")
     )
-    # Default to mock engine for offline dev/tests, but ALWAYS flag it explicitly.
-    active_engine = engine or DecisionEngine(model="mock")
+    env_mode = os.environ.get("ANYDECISION_ENV", "production").lower()
+    env_model = os.environ.get("ANYDECISION_MODEL")
+
+    active_engine: DecisionEngine | None = engine
+    if active_engine is None:
+        if env_model:
+            if env_model == "mock" and (not allow_mock or env_mode == "production"):
+                raise ValueError(
+                    "Mock backend is disabled in production; pass allow_mock=True in non-production."
+                )
+            active_engine = DecisionEngine(model=env_model)
+        elif allow_mock:
+            active_engine = DecisionEngine(model="mock")
+    else:
+        if str(getattr(active_engine.metadata, "backend_name", "")) == "mock" and not allow_mock:
+            raise ValueError(
+                "Mock engine rejected when allow_mock=False; pass allow_mock=True for dev/test."
+            )
     semaphore = asyncio.Semaphore(cfg.max_concurrency)
     rate_limiter = _RateLimiter(cfg.rate_limit_per_minute)
 
@@ -205,20 +226,43 @@ def create_app(
         return None
 
     def _is_mock() -> bool:
+        if active_engine is None:
+            return False
         try:
             return str(getattr(active_engine.metadata, "backend_name", "")) == "mock"
         except Exception:
             return False
 
     @app.get("/health")
-    def health_check() -> dict[str, str]:
-        return {"status": "ok", "service": "anydecision"}
+    def health_check(request: Request) -> Any:
+        rid = getattr(request.state, "request_id", None) or "unknown"
+        if active_engine is None:
+            return _error_envelope(
+                "model_not_ready",
+                "No inference model is configured or loaded.",
+                rid,
+                503,
+            )
+        return {
+            "status": "ok",
+            "service": "anydecision",
+            "execution_kind": "mock" if _is_mock() else "live",
+        }
 
     @app.get("/model")
-    def get_model_info() -> dict[str, Any]:
+    def get_model_info(request: Request) -> Any:
+        rid = getattr(request.state, "request_id", None) or "unknown"
+        if active_engine is None:
+            return _error_envelope(
+                "model_not_ready",
+                "No inference model is configured or loaded.",
+                rid,
+                503,
+            )
         info = active_engine.metadata.model_dump()
         info["backend"] = info.get("backend_name", "unknown")
         info["is_mock"] = _is_mock()
+        info["execution_kind"] = "mock" if info["is_mock"] else "live"
         if info["is_mock"]:
             info["warning"] = (
                 "Mock backend active: outputs are deterministic test fixtures, "
@@ -232,6 +276,13 @@ def create_app(
         if limited is not None:
             return limited
         request_id = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:12]
+        if active_engine is None:
+            return _error_envelope(
+                "model_not_ready",
+                "No inference model is configured or loaded.",
+                request_id,
+                503,
+            )
         problem = _validate_question(req.question)
         if problem is not None:
             return _error_envelope("invalid_request", problem, request_id, 422)
@@ -281,6 +332,13 @@ def create_app(
         if limited is not None:
             return limited
         request_id = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:12]
+        if active_engine is None:
+            return _error_envelope(
+                "model_not_ready",
+                "No inference model is configured or loaded.",
+                request_id,
+                503,
+            )
         if len(req.questions) == 0:
             return _error_envelope(
                 "invalid_request", "questions must not be empty.", request_id, 422
@@ -353,6 +411,13 @@ def create_app(
         if not hmac.compare_digest(x_api_key or "", resolved_admin_key):
             return _error_envelope(
                 "forbidden", "Invalid or missing admin API key.", request_id, 403
+            )
+        if active_engine is None:
+            return _error_envelope(
+                "model_not_ready",
+                "No inference model is configured or loaded.",
+                request_id,
+                503,
             )
         # Bound calibration payloads: dataset size + method allowlist.
         if len(req.dataset) == 0 or len(req.dataset) > 5000:

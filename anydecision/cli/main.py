@@ -161,14 +161,26 @@ def serve(
     host: str = typer.Option("127.0.0.1", "--host", help="Service host"),
     port: int = typer.Option(8000, "--port", "-p", help="Service port"),
     model: str = typer.Option("mock", "--model", "-m", help="Underlying model"),
+    allow_mock: bool = typer.Option(
+        False, "--allow-mock", help="Allow mock backend in non-production environments"
+    ),
 ) -> None:
     """Start the FastAPI HTTP decision runtime service."""
+    import os
+
     import uvicorn
 
     from anydecision.serving.app import create_app
 
+    if (
+        model == "mock"
+        and os.environ.get("ANYDECISION_ENV", "").lower() == "production"
+        and not allow_mock
+    ):
+        raise typer.BadParameter("Mock backend cannot be used when ANYDECISION_ENV=production.")
+
     engine = DecisionEngine(model=model)
-    service_app = create_app(engine=engine)
+    service_app = create_app(engine=engine, allow_mock=(model == "mock" or allow_mock))
     console.print(
         f"[bold green]Starting anydecision service on http://{host}:{port}...[/bold green]"
     )

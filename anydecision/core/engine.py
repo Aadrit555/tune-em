@@ -554,6 +554,12 @@ class DecisionEngine:
                 raw_vocab_lp = float(np.mean(vals))
         raw_token_prob = float(np.exp(raw_vocab_lp)) if raw_vocab_lp is not None else None
 
+        exec_kind = (
+            "mock"
+            if str(getattr(self.backend.get_metadata(), "backend_name", "")) == "mock"
+            else "live"
+        )
+
         return Decision(
             answer=final_answer,
             probabilities=effective_probs,
@@ -569,6 +575,7 @@ class DecisionEngine:
             method=method_str,
             calibrated=is_calibrated,
             calibration_status=calibration_status,
+            execution_kind=exec_kind,
             abstained=should_abstain,
             reason=abstain_reason,
             risk=posterior_risk,

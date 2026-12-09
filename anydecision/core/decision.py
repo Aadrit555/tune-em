@@ -75,6 +75,10 @@ class Decision(BaseModel):
         default="not_requested",
         description="Explicit calibration status: 'applied', 'not_fitted', or 'not_requested'.",
     )
+    execution_kind: str = Field(
+        default="live",
+        description="Execution kind: 'live' for real model inference or 'mock' for deterministic test backend.",
+    )
     abstained: bool = Field(
         default=False,
         description="True if the engine decided NOT to force a single prediction due to insufficient confidence or excessive risk.",
