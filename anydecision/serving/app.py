@@ -12,6 +12,7 @@ from collections import defaultdict, deque
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -34,6 +35,15 @@ class ServiceLimits(BaseModel):
     request_timeout_s: float = 30.0
     max_concurrency: int = 32
     rate_limit_per_minute: int = 300
+    max_decide_body_bytes: int = 262_144
+    max_batch_body_bytes: int = 1_048_576
+    max_calibrate_body_bytes: int = 10_485_760
+    trust_proxy: bool = False
+    cors_origins: list[str] = [
+        "https://tune.aadrit.space",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
 
 
 class DecideRequest(BaseModel):
@@ -106,13 +116,26 @@ def create_app(
     app = FastAPI(
         title="anydecision Runtime Service",
         description="Typed probabilistic decision runtime over open-weight causal LMs.",
-        version="0.2.0",
+        version="0.2.1",
     )
 
-    @app.middleware("http")
-    async def request_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
-        response = await call_next(request)
+    if cfg.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=cfg.cors_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "OPTIONS"],
+            allow_headers=["Content-Type", "X-Request-ID", "X-API-Key"],
+        )
+
+    def _max_body_for_path(path: str) -> int:
+        if path.startswith("/batch"):
+            return cfg.max_batch_body_bytes
+        if path.startswith("/calibrate"):
+            return cfg.max_calibrate_body_bytes
+        return cfg.max_decide_body_bytes
+
+    def _apply_security_headers(response: Response, request_id: str) -> Response:
         response.headers["X-Request-ID"] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -120,9 +143,55 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.middleware("http")
+    async def request_id_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
+        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        request.state.request_id = request_id
+
+        if request.method in ("POST", "PUT", "PATCH"):
+            limit_bytes = _max_body_for_path(request.url.path)
+            content_length = request.headers.get("Content-Length")
+            if content_length is not None:
+                try:
+                    if int(content_length) > limit_bytes:
+                        return _apply_security_headers(
+                            _error_envelope(
+                                "payload_too_large",
+                                f"Request body exceeds {limit_bytes} bytes.",
+                                request_id,
+                                413,
+                            ),
+                            request_id,
+                        )
+                except ValueError:
+                    pass
+            body = await request.body()
+            if len(body) > limit_bytes:
+                return _apply_security_headers(
+                    _error_envelope(
+                        "payload_too_large",
+                        f"Request body exceeds {limit_bytes} bytes.",
+                        request_id,
+                        413,
+                    ),
+                    request_id,
+                )
+
+        response = await call_next(request)
+        return _apply_security_headers(response, request_id)
+
+    def _client_key(request: Request) -> str:
+        if cfg.trust_proxy:
+            fwd = request.headers.get("X-Forwarded-For")
+            if fwd:
+                return fwd.split(",")[0].strip()
+        if request.client and request.client.host:
+            return request.client.host
+        return "local"
+
     def _check_rate(request: Request) -> JSONResponse | None:
-        rid = request.headers.get("X-Request-ID") or "unknown"
-        if not rate_limiter.check("global"):
+        rid = getattr(request.state, "request_id", None) or "unknown"
+        if not rate_limiter.check(_client_key(request)):
             return _error_envelope("rate_limited", "Rate limit exceeded. Retry later.", rid, 429)
         return None
 
@@ -162,7 +231,7 @@ def create_app(
         limited = _check_rate(request)
         if limited is not None:
             return limited
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        request_id = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:12]
         problem = _validate_question(req.question)
         if problem is not None:
             return _error_envelope("invalid_request", problem, request_id, 422)
@@ -211,7 +280,7 @@ def create_app(
         limited = _check_rate(request)
         if limited is not None:
             return limited
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        request_id = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:12]
         if len(req.questions) == 0:
             return _error_envelope(
                 "invalid_request", "questions must not be empty.", request_id, 422
@@ -273,7 +342,7 @@ def create_app(
         request: Request,
         x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     ) -> Any:
-        request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+        request_id = getattr(request.state, "request_id", None) or uuid.uuid4().hex[:12]
         if not resolved_admin_key:
             return _error_envelope(
                 "admin_disabled",
